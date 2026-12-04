@@ -11,7 +11,7 @@ on:
     branches:
       - develop
       - master
-    path:
+    paths:
       - 'core/android/**'
       - 'protocol/sign/**'
       - 'protocol/notify/**'
