@@ -17,6 +17,9 @@ import org.koin.core.qualifier.named
 
 object WalletKit {
     private lateinit var coreClient: CoreInterface
+
+    @Volatile
+    private var isWalletKitInitialized = false
 //    private val prepareChainAbstractionUseCase: PrepareChainAbstractionUseCase by wcKoinApp.koin.inject()
 //    private val executeChainAbstractionUseCase: ExecuteChainAbstractionUseCase by wcKoinApp.koin.inject()
 //    private val estimateGasUseCase: EstimateGasUseCase by wcKoinApp.koin.inject()
@@ -108,23 +111,9 @@ object WalletKit {
     @Throws(IllegalStateException::class)
     fun initialize(params: Wallet.Params.Init, onSuccess: () -> Unit = {}, onError: (Wallet.Model.Error) -> Unit) {
         coreClient = params.core
-
-        try {
-            if (!WalletConnectPay.isInitialized) {
-                val context: Context = wcKoinApp.koin.get()
-                val clientId: String = wcKoinApp.koin.get(named(AndroidCommonDITags.CLIENT_ID))
-                val projectId: ProjectId = wcKoinApp.koin.get()
-                WalletConnectPay.initialize(
-                    PaySdk.SdkConfig(
-                        appId = projectId.value,
-                        packageName = context.packageName,
-                        clientId = clientId
-                    )
-                )
-            }
-        } catch (e: Exception) {
-            onError(Wallet.Model.Error(Throwable("WalletConnect Pay SDK initialization failed: ${e.message}")))
-        }
+        // WalletConnect Pay is initialized lazily on the first WalletKit.Pay call (see PayInitializer),
+        // so wallets that never use Pay don't load it and R8 can remove it.
+        isWalletKitInitialized = true
 
         SignClient.initialize(Sign.Params.Init(params.core), onSuccess = onSuccess) { error ->
             if (error.throwable is SignClientAlreadyInitializedException) {
@@ -444,10 +433,14 @@ object WalletKit {
      */
     object Pay {
         /**
-         * Checks if the WalletConnect Pay SDK is initialized.
+         * Checks if the WalletConnect Pay SDK is ready to use.
+         *
+         * Pay is initialized lazily, so this initializes it if [WalletKit.initialize] was called
+         * and Pay is not initialized yet. Returns false if WalletKit is not initialized or
+         * Pay initialization fails.
          */
         val isInitialized: Boolean
-            get() = WalletConnectPay.isInitialized
+            get() = ensurePayInitialized().isSuccess
 
         /**
          * Gets payment options for a payment link.
@@ -461,6 +454,7 @@ object WalletKit {
             paymentLink: String,
             accounts: List<String>
         ): Result<Wallet.Model.PaymentOptionsResponse> {
+            ensurePayInitialized().onFailure { return Result.failure(it) }
             return WalletConnectPay.getPaymentOptions(
                 paymentLink = paymentLink,
                 accounts = accounts
@@ -476,6 +470,7 @@ object WalletKit {
         suspend fun getRequiredPaymentActions(
             params: Wallet.Params.RequiredPaymentActions
         ): Result<List<Wallet.Model.RequiredAction>> {
+            ensurePayInitialized().onFailure { return Result.failure(it) }
             return WalletConnectPay.getRequiredPaymentActions(
                 paymentId = params.paymentId,
                 optionId = params.optionId
@@ -492,6 +487,7 @@ object WalletKit {
         suspend fun confirmPayment(
             params: Wallet.Params.ConfirmPayment
         ): Result<Wallet.Model.ConfirmPaymentResponse> {
+            ensurePayInitialized().onFailure { return Result.failure(it) }
             return WalletConnectPay.confirmPayment(
                 paymentId = params.paymentId,
                 optionId = params.optionId,
@@ -516,5 +512,17 @@ object WalletKit {
                     lower.contains("pay%3d") ||  // encoded "pay="
                     lower.contains("pay%5f")     // encoded "pay_"
         }
+
+        private fun ensurePayInitialized(): Result<Unit> =
+            PayInitializer.ensureInitialized(isWalletKitInitialized) {
+                val context: Context = wcKoinApp.koin.get()
+                val clientId: String = wcKoinApp.koin.get(named(AndroidCommonDITags.CLIENT_ID))
+                val projectId: ProjectId = wcKoinApp.koin.get()
+                PaySdk.SdkConfig(
+                    appId = projectId.value,
+                    packageName = context.packageName,
+                    clientId = clientId
+                )
+            }
     }
 }
