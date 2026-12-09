@@ -109,7 +109,7 @@ internal fun RoundedWalletImage(url: String?) {
 internal fun WalletImage(url: String?, isEnabled: Boolean = true, modifier: Modifier) {
     AsyncImage(
         model = ImageRequest.Builder(LocalContext.current)
-            .data(url)
+            .data(url?.takeIf(String::isNotEmpty))
             .fallback(R.drawable.walletconnect_blue)
             .crossfade(true)
             .placeholder(R.drawable.wallet_placeholder)
