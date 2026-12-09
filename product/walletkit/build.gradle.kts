@@ -75,6 +75,8 @@ dependencies {
     testImplementation(libs.bundles.scarlet.test)
     testImplementation(libs.bundles.sqlDelight.test)
     testImplementation(libs.koin.test)
+    testImplementation(libs.jUnit)
+    testImplementation(libs.mockk)
 
     androidTestImplementation(libs.mockk.android)
     androidTestImplementation(libs.coroutines.test)
