@@ -9,7 +9,7 @@ import com.reown.android.pulse.model.Event
 import com.reown.android.pulse.model.SDKType
 import com.reown.android.pulse.model.properties.Props
 import com.reown.foundation.util.Logger
-import com.reown.util.generateId
+import com.reown.android.pulse.model.generateEventId
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import org.koin.core.qualifier.named
@@ -26,7 +26,7 @@ class SendEventUseCase(
             scope.launch {
                 supervisorScope {
                     try {
-                        val event = Event(props = props, bundleId = bundleId, timestamp = timestamp ?: currentTimeInSeconds, eventId = id ?: generateId())
+                        val event = Event(props = props, bundleId = bundleId, timestamp = timestamp ?: currentTimeInSeconds, eventId = id ?: generateEventId())
                         val response = pulseService.sendEvent(body = event, sdkType = sdkType.type)
                         if (!response.isSuccessful) {
                             logger.error("Failed to send event: ${event.props.type}")
@@ -43,5 +43,5 @@ class SendEventUseCase(
 }
 
 interface SendEventInterface {
-    fun send(props: Props, sdkType: SDKType = SDKType.APPKIT, timestamp: Long? = currentTimeInSeconds, id: Long? = generateId())
+    fun send(props: Props, sdkType: SDKType = SDKType.APPKIT, timestamp: Long? = currentTimeInSeconds, id: Long? = generateEventId())
 }

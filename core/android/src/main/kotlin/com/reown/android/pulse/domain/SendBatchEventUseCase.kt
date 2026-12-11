@@ -7,6 +7,8 @@ import com.reown.android.pulse.model.Event
 import com.reown.android.pulse.model.SDKType
 import com.reown.foundation.util.Logger
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class SendBatchEventUseCase(
@@ -16,6 +18,10 @@ class SendBatchEventUseCase(
     private val logger: Logger,
 ) {
     suspend operator fun invoke() = withContext(Dispatchers.IO) {
+        flushMutex.withLock { flush() }
+    }
+
+    private suspend fun flush() {
         if (telemetryEnabled.value) {
             sendEventsInBatches { eventsRepository.getAllEventsWithLimitAndOffset(LIMIT, 0) }
         } else {
@@ -55,5 +61,9 @@ class SendBatchEventUseCase(
 
     companion object {
         private const val LIMIT = 500
+
+        // Process-wide on purpose: re-initializing the SDK creates a new instance of this use case,
+        // and two concurrent flushes would read and send the same stored events.
+        private val flushMutex = Mutex()
     }
 }
