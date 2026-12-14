@@ -54,9 +54,9 @@ internal class AppKitApiRepository(
         Wallet(
             id = walletDTO.id,
             name = walletDTO.name,
-            homePage = walletDTO.homePage,
+            homePage = walletDTO.homePage.orEmpty(),
             imageUrl = walletDTO.imageId?.let { web3ModalApiUrl + "getWalletImage/$it" }.orEmpty(),
-            order = walletDTO.order,
+            order = walletDTO.order.orEmpty(),
             mobileLink = walletDTO.mobileLink,
             playStore = walletDTO.playStore,
             webAppLink = walletDTO.webappLink,
