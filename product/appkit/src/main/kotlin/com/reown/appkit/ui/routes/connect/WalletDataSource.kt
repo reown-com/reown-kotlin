@@ -23,6 +23,11 @@ private data class ListingData(
     fun addNextPage(wallets: List<Wallet>) {
         page += 1
         this.wallets = this.wallets + wallets
+        // The API count includes entries the SDK drops while parsing (see SkipInvalidItems), so the loaded list
+        // can stay below totalCount forever. An empty page means there is nothing left to load.
+        if (wallets.isEmpty()) {
+            totalCount = this.wallets.size
+        }
     }
 }
 
