@@ -52,5 +52,8 @@ jobs:
         # See if we can build out the list of sample project instead of manually adding them here
         run: ./gradlew assembleDebug -x :sample:wallet:assembleDebug -x :sample:dapp:assembleDebug -x :sample:common:assembleDebug -x :sample:modal:assembleDebug
 
+      - name: Check R8 removes Pay from wallets that don't use it
+        run: ./gradlew :sample:r8check:checkPayRemovedByR8
+
       - name: Stop Gradle
         run: ./gradlew --stop

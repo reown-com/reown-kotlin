@@ -70,7 +70,7 @@ class WalletKitApplication : Application() {
         ThemeManager.init(this)
         ThemeVariablesStore.init(this)
 
-        // Note: WalletConnectPay is now initialized automatically by WalletKit
+        // Note: WalletConnectPay is initialized by WalletKit on the first WalletKit.Pay call
 
         val appMetaData = Core.Model.AppMetaData(
             name = "Kotlin Wallet",
