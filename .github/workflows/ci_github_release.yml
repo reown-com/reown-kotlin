@@ -27,13 +27,20 @@ permissions:
   contents: write
   actions: write
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  TAG: BOM_${{ inputs.version }}
+
+# Creating the release, starting the samples and posting to Slack are separate jobs so
+# "Re-run failed jobs" repeats only the step that failed: a re-run never creates the
+# release twice, re-dispatches samples that already started, or re-posts to Slack.
 jobs:
   create_release:
     runs-on: ubuntu-latest
+    outputs:
+      created: ${{ steps.release.outputs.created }}
     env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TAG: BOM_${{ inputs.version }}
       # When called from ci_release_artifacts, tag the exact commit that was published;
       # on a manual run of this workflow, tag the current master head.
       TARGET: ${{ inputs.target_sha || 'master' }}
@@ -52,18 +59,28 @@ jobs:
             --generate-notes
           echo "created=true" >> "$GITHUB_OUTPUT"
 
+  release_samples:
+    needs: create_release
+    if: needs.create_release.outputs.created == 'true'
+    runs-on: ubuntu-latest
+    steps:
       - name: Start release sample builds
-        if: steps.release.outputs.created == 'true'
         run: |
-          gh workflow run ci_release_sample.yml --ref master \
+          # Build from the tag, like the `release: published` event did, so a merge to
+          # master during the publish run doesn't end up in the release samples.
+          gh workflow run ci_release_sample.yml --ref "$TAG" \
             -f build_type=Release \
             -f wallet=true \
             -f dapp=true \
             -f modal=true \
             -f pos=false
 
+  notify_slack:
+    needs: create_release
+    if: needs.create_release.outputs.created == 'true'
+    runs-on: ubuntu-latest
+    steps:
       - name: Notify Slack
-        if: steps.release.outputs.created == 'true'
         uses: slackapi/slack-github-action@v1.24.0
         with:
           payload: |-
