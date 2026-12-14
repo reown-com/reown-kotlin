@@ -133,6 +133,18 @@ maestro test --env APP_ID=com.reown.sample.wallet.debug --env DEEPLINK_PREFIX='k
 
 After the suite, `ci_e2e_pay_tests.yml` calls the shared `WalletConnect/actions/maestro/permit2-reset` action to reset the USDT Permit2 allowance back to 0 so each run re-exercises `approve` (it signs a tx, so it's a Node step, not a Maestro `runScript`; the key goes via env, never the CLI). `e2e_balance_check.yml` also monitors USDT + POL (gas) on Polygon and pings the faucet bot on Slack when low. The test wallet must hold USDT **and** a little POL (gas) on Polygon.
 
+**CI test wallet:** CI doesn't store a private key. `.github/actions/derive-e2e-wallet` derives this repo's account (`m/44'/60'/0'/0/3`) from the `TEST_WALLET_MNEMONIC` secret, which the other SDK repos share. Each repo/leg has its own index, so no other repo's Permit2 reset or nonce races with this suite. The derived key is passed to the build as `TEST_WALLET_PRIVATE_KEY`, and the job fails if the address doesn't match the `TEST_WALLET_ADDRESS_ANDROID` repo variable. The job runs in the `e2e-wallet-kotlin` concurrency group, so runs from different refs queue instead of paying from the wallet at the same time. To set or rotate the wallet (keep `--mnemonic-index` in sync with `index` in `ci_e2e_pay_tests.yml`):
+
+```bash
+gh secret set TEST_WALLET_MNEMONIC -R reown-com/reown-kotlin < mnemonic.txt
+gh variable set TEST_WALLET_ADDRESS_ANDROID -R reown-com/reown-kotlin \
+  --body "$(cast wallet address --mnemonic mnemonic.txt --mnemonic-index 3)"
+```
+
+A new address must be funded (Base USDC, Optimism USDC, Polygon USDT and POL, with each token under $9.99) and must submit Pay's compliance details form once, or the no-KYC flows fail. Faucet requests run in the `e2e-faucet-requests` concurrency group with a cooldown, because the faucet bot drops a same-chain request that arrives before its previous send is mined.
+
+**Retry and artifacts:** The CI leg runs `.github/scripts/maestro/maestro-android.sh`, which installs and smoke-checks the APK, then calls `maestro-suite.sh`. If any flow fails, the suite re-runs only the flows that the JUnit report marks as failed, once. `pay-e2e-debug-artifacts` holds the recordings, JUnit reports, the Maestro console log and a filtered logcat (plus the events and crash buffers). The full logcat (`pay-e2e-full-logcat`) is uploaded only when the job fails.
+
 ### Code Quality
 
 ```bash
@@ -295,15 +307,17 @@ Version catalog for dependencies: `gradle/libs.versions.toml`
 | BOM | com.reown | android-bom |
 
 **Publishing commands**:
+CI runs these on every push to `master` (`.github/workflows/ci_release_artifacts.yml`); you normally don't run them yourself.
+
 ```bash
-# Publish to staging
-./gradlew publishToSonatype
+# Build and publish every SDK to Maven Local
+./gradlew releaseAllSDKs -Ptype=local
 
-# Close and release staging repository
-./gradlew closeAndReleaseSonatypeStagingRepository
+# Publish to Sonatype staging (skips modules whose version is already on Maven Central)
+./gradlew releaseAllSDKs -Ptype=sonatype
 
-# Bump versions (custom task)
-./gradlew bumpVersion -PnewVersion=1.6.0
+# Upload the open staging repositories to the Central Portal
+./gradlew closeAndReleaseMultipleRepositories
 ```
 
 **Required environment variables**:
@@ -321,11 +335,11 @@ Version catalog for dependencies: `gradle/libs.versions.toml`
 
 ### Version Bumping Workflow
 
-1. Update versions in `buildSrc/src/main/kotlin/Versions.kt`
-2. Run `./gradlew build` to verify
-3. Commit with message: `chore: bump version to X.Y.Z`
-4. Tag release: `git tag vX.Y.Z`
-5. Push tag to trigger CI publish
+1. Update versions in `buildSrc/src/main/kotlin/Versions.kt`. Bump every module that changed since the last release, including `PAY_VERSION` and `POS_VERSION`: modules whose version is already on Maven Central are skipped, so an unbumped module ships nothing new.
+2. Commit with message `chore: bump version to X.Y.Z` and merge it into `develop`.
+3. Open a PR from `develop` to `master` named `BOM_X.Y.Z` and merge it with **"Create a merge commit"**, not squash. A squash leaves `master` out of `develop`'s history and the next release PR conflicts.
+4. The push to `master` runs `ci_release_artifacts.yml`: it publishes the SDKs to Maven Central, then `ci_github_release.yml` creates the `BOM_X.Y.Z` tag and GitHub Release, dispatches the release sample builds (`ci_release_sample.yml`) and posts to Slack.
+5. Don't create the tag or release by hand. If the artifacts were published but a later job failed, use "Re-run failed jobs" on that run, or run `ci_github_release.yml` with the version.
 
 ## WalletConnectPay Module
 
@@ -423,3 +437,8 @@ val borderRadius = WCTheme.borderRadius // WCBorderRadius - radius scale + pre-b
 | `Type.kt` | `KhTekaFontFamily`, `WCTypography` data class, `DefaultWCTypography`, `LocalWCTypography` |
 | `Theme.kt` | `WCSampleAppTheme`, `WCTheme` accessor object, `CompositionLocalProvider` setup |
 | `Color.kt` | Legacy colors (deprecated, kept for backward compat) |
+
+## Pull Requests
+
+- Opening a PR or refreshing its description: `/pr-handoff` (`.claude/skills/pr-handoff/`), which writes the agent blocks through `/visual-recap`.
+- `Why`, `Decisions`, `Worth looking at` and the Breaking change checkbox in `.github/pull_request_template.md` are author-owned. Never write them unless the author supplies or approves the exact text in the current conversation.
