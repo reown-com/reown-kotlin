@@ -39,9 +39,8 @@ import com.reown.android.pairing.model.PairingParams
 import com.reown.android.pairing.model.PairingRpc
 import com.reown.android.pairing.model.mapper.toCore
 import com.reown.android.pairing.model.pairingExpiry
-import com.reown.android.pulse.domain.InsertEventUseCase
 import com.reown.android.pulse.domain.InsertTelemetryEventUseCase
-import com.reown.android.pulse.domain.SendBatchEventUseCase
+import com.reown.android.pulse.domain.SendInitEventUseCase
 import com.reown.android.pulse.model.EventType
 import com.reown.android.pulse.model.Trace
 import com.reown.android.pulse.model.properties.Properties
@@ -84,10 +83,7 @@ internal class PairingEngine(
     private val jsonRpcInteractor: RelayJsonRpcInteractorInterface,
     private val pairingRepository: PairingStorageRepositoryInterface,
     private val insertTelemetryEventUseCase: InsertTelemetryEventUseCase,
-    private val insertEventUseCase: InsertEventUseCase,
-    private val sendBatchEventUseCase: SendBatchEventUseCase,
-    private val clientId: String,
-    private val userAgent: String
+    private val sendInitEventUseCase: SendInitEventUseCase,
 ) {
     private var jsonRpcRequestsJob: Job? = null
     private val setOfRegisteredMethods: MutableSet<String> = mutableSetOf()
@@ -288,14 +284,7 @@ internal class PairingEngine(
 
     private fun sendEvents() {
         scope.launch {
-            supervisorScope {
-                try {
-                    insertEventUseCase(Props(event = EventType.INIT, properties = Properties(clientId = clientId, userAgent = userAgent)))
-                    sendBatchEventUseCase()
-                } catch (e: Exception) {
-                    logger.error("Error when sending events: $e")
-                }
-            }
+            supervisorScope { sendInitEventUseCase() }
         }
     }
 
