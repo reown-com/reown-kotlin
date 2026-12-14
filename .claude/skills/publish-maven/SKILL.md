@@ -1,6 +1,6 @@
 ---
 name: publish-maven
-description: Publish reown-kotlin SDK artifacts to Maven Central via Sonatype, and bump module versions. Use when releasing a new SDK version, running publishToSonatype or closeAndReleaseSonatypeStagingRepository, bumping versions in Versions.kt, or setting up the required signing/portal credentials.
+description: Publish reown-kotlin SDK artifacts to Maven Central via Sonatype, and bump module versions. Use when releasing a new SDK version, bumping versions in Versions.kt, cutting the BOM_X.Y.Z release PR, running releaseAllSDKs or closeAndReleaseMultipleRepositories, recovering a failed release run, or setting up the required signing/portal credentials.
 ---
 
 # Publishing to Maven Central
@@ -26,15 +26,17 @@ Versions are centralized in `buildSrc/src/main/kotlin/Versions.kt` — all modul
 
 ## Publishing commands
 
+CI runs these on every push to `master` (`.github/workflows/ci_release_artifacts.yml`); you normally don't run them yourself.
+
 ```bash
-# Publish to staging
-./gradlew publishToSonatype
+# Build and publish every SDK to Maven Local
+./gradlew releaseAllSDKs -Ptype=local
 
-# Close and release staging repository
-./gradlew closeAndReleaseSonatypeStagingRepository
+# Publish to Sonatype staging (skips modules whose version is already on Maven Central)
+./gradlew releaseAllSDKs -Ptype=sonatype
 
-# Bump versions (custom task)
-./gradlew bumpVersion -PnewVersion=1.6.0
+# Upload the open staging repositories to the Central Portal
+./gradlew closeAndReleaseMultipleRepositories
 ```
 
 ## Required environment variables
@@ -54,8 +56,8 @@ Versions are centralized in `buildSrc/src/main/kotlin/Versions.kt` — all modul
 
 ## Version Bumping Workflow
 
-1. Update versions in `buildSrc/src/main/kotlin/Versions.kt`
-2. Run `./gradlew build` to verify
-3. Commit with message: `chore: bump version to X.Y.Z`
-4. Tag release: `git tag vX.Y.Z`
-5. Push tag to trigger CI publish
+1. Update versions in `buildSrc/src/main/kotlin/Versions.kt`. Bump every module that changed since the last release, including `PAY_VERSION` and `POS_VERSION`: modules whose version is already on Maven Central are skipped, so an unbumped module ships nothing new.
+2. Commit with message `chore: bump version to X.Y.Z` and merge it into `develop`.
+3. Open a PR from `develop` to `master` named `BOM_X.Y.Z` and merge it with **"Create a merge commit"**, not squash. A squash leaves `master` out of `develop`'s history and the next release PR conflicts.
+4. The push to `master` runs `ci_release_artifacts.yml`: it publishes the SDKs to Maven Central, then `ci_github_release.yml` creates the `BOM_X.Y.Z` tag and GitHub Release, dispatches the release sample builds (`ci_release_sample.yml`) and posts to Slack.
+5. Don't create the tag or release by hand. If the artifacts were published but a later job failed, use "Re-run failed jobs" on that run, or run `ci_github_release.yml` with the version.
