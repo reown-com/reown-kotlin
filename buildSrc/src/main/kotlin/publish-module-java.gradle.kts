@@ -9,7 +9,7 @@ tasks {
         register("javadocJar", Jar::class) {
             dependsOn(named("dokkaHtml"))
             archiveClassifier.set("javadoc")
-            from("${layout.buildDirectory}/dokka/html")
+            from(layout.buildDirectory.dir("dokka/html"))
         }
         register("sourceJar", Jar::class) {
             archiveClassifier.set("sources")
