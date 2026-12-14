@@ -16,8 +16,10 @@
     *;
 }
 
-# Preserve the uniffi generated classes
--keep class uniffi.** { *; }
+# Preserve the uniffi generated classes (yttrium-utils).
+# The Pay bindings (uniffi.yttrium_wcpay) are left out on purpose: the Pay SDK's own consumer
+# rules keep them, and this sample's minified builds check that those rules are enough.
+-keep class !uniffi.yttrium_wcpay.**, uniffi.** { *; }
 
 # Preserve all public and protected fields and methods
 -keepclassmembers class ** {
