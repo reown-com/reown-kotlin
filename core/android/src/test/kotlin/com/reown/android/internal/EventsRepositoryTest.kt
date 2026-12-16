@@ -3,14 +3,20 @@ package com.reown.android.internal
 import android.database.sqlite.SQLiteException
 import com.reown.android.internal.common.model.TelemetryEnabled
 import com.reown.android.internal.common.storage.events.EventsRepository
+import com.reown.android.pulse.model.Event
 import com.reown.android.pulse.model.properties.Props
 import com.reown.android.sdk.storage.data.dao.EventQueries
+import app.cash.sqldelight.Query
+import app.cash.sqldelight.async.coroutines.awaitAsList
+import com.reown.android.sdk.storage.data.dao.EventDao
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,7 +27,9 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class EventsRepositoryTest {
     private val eventQueries: EventQueries = mockk()
@@ -131,4 +139,45 @@ class EventsRepositoryTest {
 
         coVerify { eventQueries.deleteByIds(eventIds) }
     }
+
+    @Test
+    fun `new events should default to a timestamp in milliseconds`() {
+        val before = System.currentTimeMillis()
+        val event = Event(bundleId = bundleId, props = Props(event = "testEvent", type = "testType"))
+        val after = System.currentTimeMillis()
+
+        assertTrue(event.timestamp in before..after)
+    }
+
+    @Test
+    fun `getAllEventsWithLimitAndOffset should convert legacy seconds timestamps to milliseconds`() = runTest(testDispatcher) {
+        val legacySeconds = 1_765_000_000L
+        val millis = 1_765_000_000_123L
+        val query: Query<EventDao> = mockk()
+        every { eventQueries.getAllEventsWithLimitAndOffset(any(), any()) } returns query
+        mockkStatic("app.cash.sqldelight.async.coroutines.QueryExtensionsKt")
+        try {
+            coEvery { query.awaitAsList() } returns listOf(eventDao(1L, legacySeconds), eventDao(2L, millis))
+
+            val events = repository.getAllEventsWithLimitAndOffset(10, 0)
+
+            assertEquals(listOf(legacySeconds * 1000, millis), events.map { it.timestamp })
+        } finally {
+            unmockkStatic("app.cash.sqldelight.async.coroutines.QueryExtensionsKt")
+        }
+    }
+
+    private fun eventDao(id: Long, timestamp: Long) = EventDao(
+        event_id = id,
+        bundle_id = bundleId,
+        timestamp = timestamp,
+        event_name = "testEvent",
+        type = "testType",
+        topic = null,
+        trace = null,
+        correlation_id = null,
+        client_id = null,
+        direction = null,
+        user_agent = null
+    )
 }

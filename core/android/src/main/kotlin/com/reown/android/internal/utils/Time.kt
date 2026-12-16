@@ -5,6 +5,7 @@ package com.reown.android.internal.utils
 import java.util.concurrent.TimeUnit
 
 val currentTimeInSeconds: Long get() = System.currentTimeMillis() / 1000
+val currentTimeInMillis: Long get() = System.currentTimeMillis()
 val thirtySeconds: Long = TimeUnit.SECONDS.convert(30, TimeUnit.SECONDS)
 val fiveMinutesInSeconds: Long = TimeUnit.SECONDS.convert(5, TimeUnit.MINUTES)
 val oneHourInSeconds: Long = TimeUnit.SECONDS.convert(1, TimeUnit.HOURS)
