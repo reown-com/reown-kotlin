@@ -61,7 +61,7 @@ private fun GetAWalletContent(
                 text = "Explore all",
                 contentPadding = PaddingValues(vertical = 4.dp),
                 label = { ExternalIcon() },
-                onClick = { uriHandler.openUri("https://explorer.walletconnect.com/?type=wallet") }
+                onClick = { uriHandler.openUri("https://walletguide.walletconnect.com/") }
             )
         }
     }
