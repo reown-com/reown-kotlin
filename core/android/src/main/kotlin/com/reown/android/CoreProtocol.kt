@@ -7,6 +7,7 @@ import com.reown.android.internal.common.di.AndroidCommonDITags
 import com.reown.android.internal.common.di.DatabaseConfig
 import com.reown.android.internal.common.di.KEY_CLIENT_ID
 import com.reown.android.internal.common.di.coreAndroidNetworkModule
+import com.reown.android.internal.common.di.deleteNotifyDatabase
 import com.reown.android.internal.common.di.coreCommonModule
 import com.reown.android.internal.common.di.coreCryptoModule
 import com.reown.android.internal.common.di.coreJsonRpcModule
@@ -191,7 +192,7 @@ class CoreProtocol(private val koinApp: KoinApplication = wcKoinApp) : CoreInter
     }
 
     private fun deleteNotifyDatabase(application: Application) {
-        val notifyDbName = koinApp.koin.get<DatabaseConfig>().NOTIFY_SDK_DB_NAME
-        scope.launch { application.deleteDatabase(notifyDbName) }
+        val databaseConfig = koinApp.koin.get<DatabaseConfig>()
+        scope.launch { application.deleteNotifyDatabase(databaseConfig) }
     }
 }
