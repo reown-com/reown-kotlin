@@ -77,7 +77,7 @@ class EventsRepository(
         Event(
             eventId = event_id,
             bundleId = bundle_id,
-            timestamp = timestamp,
+            timestamp = timestamp.toMillisIfSeconds(),
             props = Props(
                 event = event_name,
                 type = type,
@@ -91,4 +91,8 @@ class EventsRepository(
                 )
             )
         )
+
+    // Rows stored before the switch to milliseconds hold seconds. A seconds value stays
+    // below 10^10 until the year 2286, and a millis value is above it after April 1970.
+    private fun Long.toMillisIfSeconds(): Long = if (this < 10_000_000_000L) this * 1000 else this
 }

@@ -10,11 +10,11 @@ internal data class WalletDTO(
     @Json(name = "name")
     val name: String,
     @Json(name = "homepage")
-    val homePage: String,
+    val homePage: String?,
     @Json(name = "image_id")
     val imageId: String?,
     @Json(name = "order")
-    val order: String,
+    val order: String?,
     @Json(name = "mobile_link")
     val mobileLink: String?,
     @Json(name = "desktop_link")

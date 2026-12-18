@@ -3,6 +3,7 @@ package com.reown.android.internal.common.modal
 import android.content.Context
 import com.reown.android.internal.common.modal.data.model.WalletListing
 import com.reown.android.internal.common.modal.data.network.AppKitService
+import com.reown.android.internal.common.modal.data.network.model.SkipInvalidItemsAdapterFactory
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import io.mockk.every
@@ -14,6 +15,7 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
@@ -65,6 +67,40 @@ internal class AppKitApiRepositoryTest {
         assertEquals("", listing.wallets.first().imageUrl)
     }
 
+    @Test
+    fun `getWallets keeps a wallet with null homepage and missing order`() = runTest {
+        val walletWithoutHomepage = """
+            {"id":"no-homepage","name":"Wallet","homepage":null,"image_id":"wallet-image"}
+        """.trimIndent()
+
+        val wallet = getWallets(walletWithoutHomepage).wallets.single()
+
+        assertEquals("no-homepage", wallet.id)
+        assertEquals("", wallet.homePage)
+        assertEquals("", wallet.order)
+    }
+
+    @Test
+    fun `getWallets skips invalid wallets and loads the rest of the page`() = runTest {
+        val walletWithoutId = """{"name":"Missing Id","homepage":"https://wallet.example","order":2}"""
+        val walletWithoutName = """{"id":"no-name","homepage":"https://wallet.example","order":3}"""
+        val walletWithNullId = """{"id":null,"name":"Null Id","order":4}"""
+        val walletWithWrongType = """{"id":"wrong-type","name":{"en":"Wallet"},"order":5}"""
+        val otherWallet = """{"id":"other","name":"Other","homepage":"https://other.example","order":6}"""
+
+        val listing = getWallets(walletWithImage, walletWithoutId, walletWithoutName, walletWithNullId, walletWithWrongType, otherWallet)
+
+        assertEquals(6, listing.totalCount)
+        assertEquals(listOf("with-image", "other"), listing.wallets.map { it.id })
+    }
+
+    @Test
+    fun `getWallets returns an empty page when every wallet is invalid`() = runTest {
+        val listing = getWallets("""{"name":"Missing Id"}""")
+
+        assertTrue(listing.wallets.isEmpty())
+    }
+
     private suspend fun getWallets(vararg wallets: String): WalletListing {
         val json = """{"count":${wallets.size},"data":[${wallets.joinToString(",")}]}"""
         val client = OkHttpClient.Builder()
@@ -78,7 +114,9 @@ internal class AppKitApiRepositoryTest {
                     .build()
             }
             .build()
+        // Same setup as appKitModule(): the shared Moshi (KotlinJsonAdapterFactory last) plus SkipInvalidItemsAdapterFactory
         val moshi = Moshi.Builder().addLast(KotlinJsonAdapterFactory()).build()
+            .newBuilder().add(SkipInvalidItemsAdapterFactory).build()
         val service = Retrofit.Builder()
             .baseUrl(baseUrl)
             .client(client)

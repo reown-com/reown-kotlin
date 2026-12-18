@@ -3,7 +3,7 @@ package com.reown.android.pulse.domain
 import com.reown.android.internal.common.di.AndroidCommonDITags
 import com.reown.android.internal.common.scope
 import com.reown.android.internal.common.wcKoinApp
-import com.reown.android.internal.utils.currentTimeInSeconds
+import com.reown.android.internal.utils.currentTimeInMillis
 import com.reown.android.pulse.data.PulseService
 import com.reown.android.pulse.model.Event
 import com.reown.android.pulse.model.SDKType
@@ -26,7 +26,7 @@ class SendEventUseCase(
             scope.launch {
                 supervisorScope {
                     try {
-                        val event = Event(props = props, bundleId = bundleId, timestamp = timestamp ?: currentTimeInSeconds, eventId = id ?: generateEventId())
+                        val event = Event(props = props, bundleId = bundleId, timestamp = timestamp ?: currentTimeInMillis, eventId = id ?: generateEventId())
                         val response = pulseService.sendEvent(body = event, sdkType = sdkType.type)
                         if (!response.isSuccessful) {
                             logger.error("Failed to send event: ${event.props.type}")
@@ -43,5 +43,5 @@ class SendEventUseCase(
 }
 
 interface SendEventInterface {
-    fun send(props: Props, sdkType: SDKType = SDKType.APPKIT, timestamp: Long? = currentTimeInSeconds, id: Long? = generateEventId())
+    fun send(props: Props, sdkType: SDKType = SDKType.APPKIT, timestamp: Long? = currentTimeInMillis, id: Long? = generateEventId())
 }
