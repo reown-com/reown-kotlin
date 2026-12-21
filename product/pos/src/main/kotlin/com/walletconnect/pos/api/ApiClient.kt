@@ -107,11 +107,11 @@ internal class ApiClient(
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
-            errorTracker.trackError(PulseErrorType.NETWORK_ERROR, e.message ?: "Network error", "createPayment")
+            errorTracker.trackError(PulseErrorType.NETWORK_ERROR, PulseErrorReason.fromException(e), "createPayment")
             val paymentError = Pos.PaymentEvent.PaymentError.CreatePaymentFailed("Network error: ${e.message}")
             onEvent(paymentError)
         } catch (e: Exception) {
-            errorTracker.trackError(PulseErrorType.SDK_ERROR, e.message ?: "Unexpected error", "createPayment")
+            errorTracker.trackError(PulseErrorType.SDK_ERROR, PulseErrorReason.fromException(e), "createPayment")
             val paymentError = Pos.PaymentEvent.PaymentError.Undefined("Unexpected error: ${e.message}")
             onEvent(paymentError)
         }
@@ -222,10 +222,10 @@ internal class ApiClient(
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
-            errorTracker.trackError(PulseErrorType.NETWORK_ERROR, e.message ?: "Network error", "getPaymentStatus")
+            errorTracker.trackError(PulseErrorType.NETWORK_ERROR, PulseErrorReason.fromException(e), "getPaymentStatus")
             ApiResult.Error(ErrorCodes.NETWORK_ERROR, e.message ?: "Network error")
         } catch (e: Exception) {
-            errorTracker.trackError(PulseErrorType.SDK_ERROR, e.message ?: "Unexpected error", "getPaymentStatus")
+            errorTracker.trackError(PulseErrorType.SDK_ERROR, PulseErrorReason.fromException(e), "getPaymentStatus")
             ApiResult.Error(ErrorCodes.PARSE_ERROR, e.message ?: "Unexpected error")
         }
     }
@@ -250,11 +250,11 @@ internal class ApiClient(
 
         parseApiErrorBody(moshi, errorBody)?.let { return it }
 
-        // The body was absent or unparseable — track it (when there was something to parse)
-        // and fall back to the HTTP status line. The reason-phrase is empty under HTTP/2,
+        // The body was absent or unparseable — track only the status code (never the body, which
+        // may hold arbitrary server text) when there was something to parse, and fall back to the HTTP status line. The reason-phrase is empty under HTTP/2,
         // so synthesize a message from the status code to avoid surfacing a blank error.
         if (!errorBody.isNullOrBlank()) {
-            errorTracker.trackError(PulseErrorType.PARSE_ERROR, "Failed to parse error response: $errorBody", "parseErrorResponse")
+            errorTracker.trackError(PulseErrorType.PARSE_ERROR, PulseErrorReason.serverError(response.code()), "parseErrorResponse")
         }
         return ApiErrorDetails(
             code = "HTTP_${response.code()}",
@@ -298,10 +298,10 @@ internal class ApiClient(
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
-            errorTracker.trackError(PulseErrorType.NETWORK_ERROR, e.message ?: "Network error", "getTransactionHistory")
+            errorTracker.trackError(PulseErrorType.NETWORK_ERROR, PulseErrorReason.fromException(e), "getTransactionHistory")
             ApiResult.Error(ErrorCodes.NETWORK_ERROR, e.message ?: "Network error")
         } catch (e: Exception) {
-            errorTracker.trackError(PulseErrorType.SDK_ERROR, e.message ?: "Unexpected error", "getTransactionHistory")
+            errorTracker.trackError(PulseErrorType.SDK_ERROR, PulseErrorReason.fromException(e), "getTransactionHistory")
             ApiResult.Error(ErrorCodes.PARSE_ERROR, e.message ?: "Unexpected error")
         }
     }

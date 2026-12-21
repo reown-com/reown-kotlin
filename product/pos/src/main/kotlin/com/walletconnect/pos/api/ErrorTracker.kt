@@ -50,7 +50,7 @@ internal class ErrorTracker(
                 props = PulseProps(
                     type = type,
                     properties = PulseErrorProperties(
-                        message = message,
+                        message = PulseErrorReason.sanitize(message),
                         method = method
                     )
                 )
