@@ -1,0 +1,65 @@
+package com.reown.appkit.utils
+
+import com.reown.android.internal.common.exception.GenericException
+import com.reown.android.internal.common.exception.NoInternetConnectionException
+import com.reown.android.internal.common.exception.NoRelayConnectionException
+import com.reown.android.internal.common.exception.UnableToConnectToWebsocketException
+import com.reown.android.pulse.model.EventType
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.util.concurrent.TimeoutException
+
+class TelemetryReasonTest {
+
+    @Test
+    fun `fromThrowable maps exception types to the fixed vocabulary`() {
+        assertEquals(TelemetryReason.TIMEOUT, TelemetryReason.fromThrowable(SocketTimeoutException(SECRET)))
+        assertEquals(TelemetryReason.TIMEOUT, TelemetryReason.fromThrowable(TimeoutException(SECRET)))
+        assertEquals(TelemetryReason.NO_INTERNET, TelemetryReason.fromThrowable(NoInternetConnectionException(SECRET)))
+        assertEquals(TelemetryReason.RELAY_ERROR, TelemetryReason.fromThrowable(NoRelayConnectionException(SECRET)))
+        assertEquals(TelemetryReason.RELAY_ERROR, TelemetryReason.fromThrowable(UnableToConnectToWebsocketException(SECRET)))
+        assertEquals(TelemetryReason.NETWORK_ERROR, TelemetryReason.fromThrowable(IOException(SECRET)))
+        assertEquals(TelemetryReason.UNKNOWN_ERROR, TelemetryReason.fromThrowable(GenericException(SECRET)))
+        assertEquals(TelemetryReason.UNKNOWN_ERROR, TelemetryReason.fromThrowable(IllegalStateException()))
+    }
+
+    @Test
+    fun `connectErrorProps never carries the raw exception message`() {
+        val props = connectErrorProps(IllegalStateException("Creating Pairing failed: $SECRET"))
+
+        assertEquals(EventType.TRACK, props.event)
+        assertEquals(EventType.Track.CONNECT_ERROR, props.type)
+        assertEquals(TelemetryReason.UNKNOWN_ERROR, props.properties?.message)
+        assertFalse(props.toString().contains(SECRET))
+    }
+
+    @Test
+    fun `connectErrorProps classifies relay failures`() {
+        val props = connectErrorProps(NoRelayConnectionException("No connection to $SECRET"))
+
+        assertEquals(TelemetryReason.RELAY_ERROR, props.properties?.message)
+    }
+
+    @Test
+    fun `sessionRejectedProps uses the fixed user_rejected reason`() {
+        val props = sessionRejectedProps()
+
+        assertEquals(EventType.Track.CONNECT_ERROR, props.type)
+        assertEquals(TelemetryReason.USER_REJECTED, props.properties?.message)
+    }
+
+    @Test
+    fun `sanitize enforces the max length`() {
+        val long = "x".repeat(TelemetryReason.MAX_LENGTH * 3)
+
+        assertEquals(TelemetryReason.MAX_LENGTH, TelemetryReason.sanitize(long).length)
+        assertEquals(TelemetryReason.USER_REJECTED, TelemetryReason.sanitize(TelemetryReason.USER_REJECTED))
+    }
+
+    private companion object {
+        const val SECRET = "SECRET_RAW_0xdeadbeef"
+    }
+}

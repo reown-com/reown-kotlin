@@ -38,6 +38,7 @@ import com.reown.appkit.domain.usecase.SaveSessionUseCase
 import com.reown.appkit.engine.coinbase.COINBASE_WALLET_ID
 import com.reown.appkit.engine.coinbase.CoinbaseClient
 import com.reown.appkit.utils.getSelectedChain
+import com.reown.appkit.utils.sessionRejectedProps
 import com.reown.appkit.utils.toAccount
 import com.reown.appkit.utils.toChain
 import com.reown.appkit.utils.toConnectorType
@@ -299,7 +300,7 @@ internal class AppKitEngine(
                 } catch (e: Exception) {
                     logger.error(e)
                 }
-                sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.CONNECT_ERROR, Properties(message = rejectedSession.reason)))
+                sendEventUseCase.send(sessionRejectedProps())
                 delegate.onSessionRejected(rejectedSession.toModal())
             }
 

@@ -25,6 +25,7 @@ import com.reown.appkit.ui.navigation.Navigator
 import com.reown.appkit.ui.navigation.NavigatorImpl
 import com.reown.appkit.ui.navigation.Route
 import com.reown.appkit.ui.navigation.connection.toRedirectPath
+import com.reown.appkit.utils.connectErrorProps
 import com.reown.appkit.utils.getSelectedChain
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -167,7 +168,7 @@ internal class ConnectViewModel : ViewModel(), Navigator by NavigatorImpl(), Par
                 authParams = if (AppKit.selectedChain != null) AppKit.authPayloadParams!!.copy(chains = listOf(AppKit.selectedChain!!.id)) else AppKit.authPayloadParams!!,
                 onSuccess = { onSuccess(it) },
                 onError = {
-                    sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.CONNECT_ERROR, Properties(message = it.message ?: "Relay error while connecting")))
+                    sendEventUseCase.send(connectErrorProps(it))
                     showError(it.localizedMessage)
                     logger.error(it)
                 }
@@ -178,7 +179,7 @@ internal class ConnectViewModel : ViewModel(), Navigator by NavigatorImpl(), Par
                 sessionParams = sessionParams,
                 onSuccess = onSuccess,
                 onError = {
-                    sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.CONNECT_ERROR, Properties(message = it.message ?: "Relay error while connecting")))
+                    sendEventUseCase.send(connectErrorProps(it))
                     showError(it.localizedMessage)
                     logger.error(it)
                 }
