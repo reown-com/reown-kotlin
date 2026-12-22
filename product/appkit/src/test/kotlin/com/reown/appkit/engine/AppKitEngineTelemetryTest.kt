@@ -58,11 +58,11 @@ class AppKitEngineTelemetryTest {
         signDelegate.captured.onSessionRejected(Sign.Model.RejectedSession(topic = "topic", reason = "User said no: $SECRET"))
 
         verify(exactly = 1) { sendEventUseCase.send(any(), any(), any(), any()) }
-        assertEquals(EventType.Track.USER_REJECTED, sentProps.captured.type)
+        assertEquals(EventType.Track.USER_REJECTED, sentProps.captured.event)
+        assertEquals(EventType.TRACK, sentProps.captured.type)
         assertEquals(TelemetryReason.USER_REJECTED, sentProps.captured.properties?.message)
         val json = pulseEventJson(sentProps.captured)
-        assertTrue(json, json.contains("\"type\":\"USER_REJECTED\""))
-        assertTrue(json, json.contains("\"properties\":{\"message\":\"user_rejected\"}"))
+        assertTrue(json, json.contains("\"props\":{\"event\":\"USER_REJECTED\",\"type\":\"track\",\"properties\":{\"message\":\"user_rejected\"}}"))
         assertFalse(json, json.contains(SECRET))
         // The integrator still receives the wallet's reason through the delegate.
         verify { appKitDelegate.onSessionRejected(match { it.reason.contains(SECRET) }) }

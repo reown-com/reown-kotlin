@@ -54,5 +54,5 @@ internal fun sessionRejectedProps(): Props =
 private fun connectErrorProps(reason: String): Props =
     trackProps(EventType.Track.CONNECT_ERROR, reason)
 
-private fun trackProps(type: String, reason: String): Props =
-    Props(EventType.TRACK, type, Properties(message = TelemetryReason.sanitize(reason)))
+private fun trackProps(event: String, reason: String): Props =
+    Props(type = EventType.TRACK, event = event, properties = Properties(message = TelemetryReason.sanitize(reason)))

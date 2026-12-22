@@ -103,7 +103,7 @@ internal class AccountViewModel : ViewModel(), Navigator by NavigatorImpl() {
 
     fun changeActiveChain(chain: Modal.Model.Chain) = viewModelScope.launch {
         if (accountData.chains.contains(chain)) {
-            sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.SWITCH_NETWORK, Properties(network = chain.id)))
+            sendEventUseCase.send(Props(type = EventType.TRACK, event = EventType.Track.SWITCH_NETWORK, properties = Properties(network = chain.id)))
             saveChainSelectionUseCase(chain.id)
             popBackStack()
         } else {
@@ -113,7 +113,7 @@ internal class AccountViewModel : ViewModel(), Navigator by NavigatorImpl() {
 
     suspend fun updatedSessionAfterChainSwitch(updatedSession: Session) {
         if (updatedSession.getChains().any { it.id == updatedSession.chain }) {
-            sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.SWITCH_NETWORK, Properties(network = updatedSession.chain)))
+            sendEventUseCase.send(Props(type = EventType.TRACK, event = EventType.Track.SWITCH_NETWORK, properties = Properties(network = updatedSession.chain)))
             saveSessionUseCase(updatedSession)
             popBackStack(path = Route.CHANGE_NETWORK.path, inclusive = true)
         }
@@ -179,7 +179,7 @@ internal class AccountViewModel : ViewModel(), Navigator by NavigatorImpl() {
     fun getSelectedChainOrFirst() = appKitEngine.getSelectedChainOrFirst()
 
     fun navigateToHelp() {
-        sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.CLICK_NETWORK_HELP))
+        sendEventUseCase.send(Props(type = EventType.TRACK, event = EventType.Track.CLICK_NETWORK_HELP))
         navigateTo(Route.WHAT_IS_WALLET.path)
     }
 }

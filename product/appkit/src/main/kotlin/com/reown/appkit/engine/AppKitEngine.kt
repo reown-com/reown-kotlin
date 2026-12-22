@@ -246,7 +246,7 @@ internal class AppKitEngine(
                 SignClient.disconnect(
                     Sign.Params.Disconnect(session.topic),
                     onSuccess = {
-                        sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.DISCONNECT_SUCCESS))
+                        sendEventUseCase.send(Props(type = EventType.TRACK, event = EventType.Track.DISCONNECT_SUCCESS))
                         scope.launch {
                             deleteSessionDataUseCase()
                             shouldDisconnect = true
@@ -254,7 +254,7 @@ internal class AppKitEngine(
                         }
                     },
                     onError = {
-                        sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.DISCONNECT_ERROR))
+                        sendEventUseCase.send(Props(type = EventType.TRACK, event = EventType.Track.DISCONNECT_ERROR))
                         onError(it.throwable)
                     })
             }
@@ -285,7 +285,7 @@ internal class AppKitEngine(
             override fun onSessionApproved(approvedSession: Sign.Model.ApprovedSession) {
                 try {
                     val (name, method) = connectionEventRepository.getEvent()
-                    sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.CONNECT_SUCCESS, Properties(name = name, method = method)))
+                    sendEventUseCase.send(Props(type = EventType.TRACK, event = EventType.Track.CONNECT_SUCCESS, properties = Properties(name = name, method = method)))
                     connectionEventRepository.deleteEvent()
                 } catch (e: Exception) {
                     logger.error(e)

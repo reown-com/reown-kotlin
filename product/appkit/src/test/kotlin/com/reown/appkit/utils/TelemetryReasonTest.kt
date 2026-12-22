@@ -30,10 +30,30 @@ class TelemetryReasonTest {
     fun `connectErrorProps never carries the raw exception message`() {
         val props = connectErrorProps(IllegalStateException("Creating Pairing failed: $SECRET"))
 
-        assertEquals(EventType.TRACK, props.event)
-        assertEquals(EventType.Track.CONNECT_ERROR, props.type)
+        assertEquals(EventType.TRACK, props.type)
+        assertEquals(EventType.Track.CONNECT_ERROR, props.event)
         assertEquals(TelemetryReason.UNKNOWN_ERROR, props.properties?.message)
         assertFalse(props.toString().contains(SECRET))
+    }
+
+    @Test
+    fun `CONNECT_ERROR serializes with the event name in event and track in type`() {
+        val json = pulseEventJson(connectErrorProps(IllegalStateException(SECRET)))
+
+        assertEquals(
+            """{"eventId":1,"bundleId":"bundle","timestamp":0,"props":{"event":"CONNECT_ERROR","type":"track","properties":{"message":"unknown_error"}}}""",
+            json
+        )
+    }
+
+    @Test
+    fun `USER_REJECTED serializes with the event name in event and track in type`() {
+        val json = pulseEventJson(sessionRejectedProps())
+
+        assertEquals(
+            """{"eventId":1,"bundleId":"bundle","timestamp":0,"props":{"event":"USER_REJECTED","type":"track","properties":{"message":"user_rejected"}}}""",
+            json
+        )
     }
 
     @Test
@@ -47,9 +67,9 @@ class TelemetryReasonTest {
     fun `sessionRejectedProps sends a USER_REJECTED event with the fixed user_rejected reason`() {
         val props = sessionRejectedProps()
 
-        assertEquals(EventType.TRACK, props.event)
-        assertEquals(EventType.Track.USER_REJECTED, props.type)
-        assertEquals("USER_REJECTED", props.type)
+        assertEquals(EventType.TRACK, props.type)
+        assertEquals(EventType.Track.USER_REJECTED, props.event)
+        assertEquals("USER_REJECTED", props.event)
         assertEquals(TelemetryReason.USER_REJECTED, props.properties?.message)
     }
 
