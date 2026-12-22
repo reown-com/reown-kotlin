@@ -5,6 +5,7 @@ import com.reown.android.pulse.model.EventType
 import com.reown.android.pulse.model.properties.Props
 import com.reown.appkit.domain.delegate.AppKitDelegate
 import com.reown.appkit.utils.TelemetryReason
+import com.reown.appkit.utils.pulseEventJson
 import com.reown.sign.client.Sign
 import com.reown.sign.client.SignClient
 import io.mockk.every
@@ -16,6 +17,7 @@ import io.mockk.verify
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -47,7 +49,7 @@ class AppKitEngineTelemetryTest {
     }
 
     @Test
-    fun `onSessionRejected sends user_rejected and never the wallet-written reason`() {
+    fun `onSessionRejected sends USER_REJECTED and never the wallet-written reason`() {
         val appKitDelegate = mockk<AppKitDelegate>(relaxed = true)
         engine.setInternalDelegate(appKitDelegate)
         val sentProps = slot<Props>()
@@ -56,9 +58,12 @@ class AppKitEngineTelemetryTest {
         signDelegate.captured.onSessionRejected(Sign.Model.RejectedSession(topic = "topic", reason = "User said no: $SECRET"))
 
         verify(exactly = 1) { sendEventUseCase.send(any(), any(), any(), any()) }
-        assertEquals(EventType.Track.CONNECT_ERROR, sentProps.captured.type)
+        assertEquals(EventType.Track.USER_REJECTED, sentProps.captured.type)
         assertEquals(TelemetryReason.USER_REJECTED, sentProps.captured.properties?.message)
-        assertFalse(sentProps.captured.toString().contains(SECRET))
+        val json = pulseEventJson(sentProps.captured)
+        assertTrue(json, json.contains("\"type\":\"USER_REJECTED\""))
+        assertTrue(json, json.contains("\"properties\":{\"message\":\"user_rejected\"}"))
+        assertFalse(json, json.contains(SECRET))
         // The integrator still receives the wallet's reason through the delegate.
         verify { appKitDelegate.onSessionRejected(match { it.reason.contains(SECRET) }) }
     }

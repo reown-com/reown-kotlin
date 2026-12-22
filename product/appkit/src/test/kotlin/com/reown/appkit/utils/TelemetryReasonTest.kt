@@ -44,10 +44,12 @@ class TelemetryReasonTest {
     }
 
     @Test
-    fun `sessionRejectedProps uses the fixed user_rejected reason`() {
+    fun `sessionRejectedProps sends a USER_REJECTED event with the fixed user_rejected reason`() {
         val props = sessionRejectedProps()
 
-        assertEquals(EventType.Track.CONNECT_ERROR, props.type)
+        assertEquals(EventType.TRACK, props.event)
+        assertEquals(EventType.Track.USER_REJECTED, props.type)
+        assertEquals("USER_REJECTED", props.type)
         assertEquals(TelemetryReason.USER_REJECTED, props.properties?.message)
     }
 

@@ -49,7 +49,10 @@ internal fun connectErrorProps(throwable: Throwable): Props =
     connectErrorProps(TelemetryReason.fromThrowable(throwable))
 
 internal fun sessionRejectedProps(): Props =
-    connectErrorProps(TelemetryReason.USER_REJECTED)
+    trackProps(EventType.Track.USER_REJECTED, TelemetryReason.USER_REJECTED)
 
 private fun connectErrorProps(reason: String): Props =
-    Props(EventType.TRACK, EventType.Track.CONNECT_ERROR, Properties(message = TelemetryReason.sanitize(reason)))
+    trackProps(EventType.Track.CONNECT_ERROR, reason)
+
+private fun trackProps(type: String, reason: String): Props =
+    Props(EventType.TRACK, type, Properties(message = TelemetryReason.sanitize(reason)))
