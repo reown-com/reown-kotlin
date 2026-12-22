@@ -11,7 +11,7 @@ object EventType {
     const val INIT: String = "INIT"
 
     @get:JvmSynthetic
-    const val TRACK: String = "TRACE"
+    const val TRACK: String = "track"
 
     object Error {
         @get:JvmSynthetic
