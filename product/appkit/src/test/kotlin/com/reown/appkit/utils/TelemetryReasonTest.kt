@@ -18,7 +18,7 @@ class TelemetryReasonTest {
     fun `fromThrowable maps exception types to the fixed vocabulary`() {
         assertEquals(TelemetryReason.TIMEOUT, TelemetryReason.fromThrowable(SocketTimeoutException(SECRET)))
         assertEquals(TelemetryReason.TIMEOUT, TelemetryReason.fromThrowable(TimeoutException(SECRET)))
-        assertEquals(TelemetryReason.NO_INTERNET, TelemetryReason.fromThrowable(NoInternetConnectionException(SECRET)))
+        assertEquals(TelemetryReason.NO_CONNECTION, TelemetryReason.fromThrowable(NoInternetConnectionException(SECRET)))
         assertEquals(TelemetryReason.RELAY_ERROR, TelemetryReason.fromThrowable(NoRelayConnectionException(SECRET)))
         assertEquals(TelemetryReason.RELAY_ERROR, TelemetryReason.fromThrowable(UnableToConnectToWebsocketException(SECRET)))
         assertEquals(TelemetryReason.NETWORK_ERROR, TelemetryReason.fromThrowable(IOException(SECRET)))
@@ -49,6 +49,17 @@ class TelemetryReasonTest {
 
         assertEquals(EventType.Track.CONNECT_ERROR, props.type)
         assertEquals(TelemetryReason.USER_REJECTED, props.properties?.message)
+    }
+
+    @Test
+    fun `reason values match the vocabulary shared with POS`() {
+        assertEquals("user_rejected", TelemetryReason.USER_REJECTED)
+        assertEquals("timeout", TelemetryReason.TIMEOUT)
+        assertEquals("no_connection", TelemetryReason.NO_CONNECTION)
+        assertEquals("relay_error", TelemetryReason.RELAY_ERROR)
+        assertEquals("network_error", TelemetryReason.NETWORK_ERROR)
+        assertEquals("unknown_error", TelemetryReason.UNKNOWN_ERROR)
+        assertEquals(64, TelemetryReason.MAX_LENGTH)
     }
 
     @Test

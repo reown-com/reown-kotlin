@@ -104,8 +104,19 @@ class TelemetryRedactionTest {
         assertEquals(PulseErrorReason.NO_CONNECTION, PulseErrorReason.fromException(java.net.ConnectException(SECRET)))
         assertEquals(PulseErrorReason.TLS_ERROR, PulseErrorReason.fromException(SSLHandshakeException(SECRET)))
         assertEquals(PulseErrorReason.NETWORK_ERROR, PulseErrorReason.fromException(IOException(SECRET)))
-        assertEquals(PulseErrorReason.UNEXPECTED_ERROR, PulseErrorReason.fromException(IllegalStateException(SECRET)))
-        assertEquals(PulseErrorReason.UNEXPECTED_ERROR, PulseErrorReason.fromException(RuntimeException()))
+        assertEquals(PulseErrorReason.UNKNOWN_ERROR, PulseErrorReason.fromException(IllegalStateException(SECRET)))
+        assertEquals(PulseErrorReason.UNKNOWN_ERROR, PulseErrorReason.fromException(RuntimeException()))
+    }
+
+    @Test
+    fun `reason values match the vocabulary shared with AppKit`() {
+        assertEquals("timeout", PulseErrorReason.TIMEOUT)
+        assertEquals("no_connection", PulseErrorReason.NO_CONNECTION)
+        assertEquals("tls_error", PulseErrorReason.TLS_ERROR)
+        assertEquals("network_error", PulseErrorReason.NETWORK_ERROR)
+        assertEquals("unknown_error", PulseErrorReason.UNKNOWN_ERROR)
+        assertEquals("server_error:404", PulseErrorReason.serverError(404))
+        assertEquals(64, PulseErrorReason.MAX_LENGTH)
     }
 
     @Test

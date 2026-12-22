@@ -23,7 +23,7 @@ internal object TelemetryReason {
     const val MAX_LENGTH = 64
 
     const val USER_REJECTED = "user_rejected"
-    const val NO_INTERNET = "no_internet"
+    const val NO_CONNECTION = "no_connection"
     const val RELAY_ERROR = "relay_error"
     const val TIMEOUT = "timeout"
     const val NETWORK_ERROR = "network_error"
@@ -34,7 +34,7 @@ internal object TelemetryReason {
         is TimeoutException,
         is TimeoutCancellationException -> TIMEOUT
 
-        is NoInternetConnectionException -> NO_INTERNET
+        is NoInternetConnectionException -> NO_CONNECTION
         is NoConnectivityException,
         is UnableToConnectToWebsocketException -> RELAY_ERROR
 

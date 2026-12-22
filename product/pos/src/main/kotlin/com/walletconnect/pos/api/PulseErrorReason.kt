@@ -19,7 +19,7 @@ internal object PulseErrorReason {
     const val NO_CONNECTION = "no_connection"
     const val TLS_ERROR = "tls_error"
     const val NETWORK_ERROR = "network_error"
-    const val UNEXPECTED_ERROR = "unexpected_error"
+    const val UNKNOWN_ERROR = "unknown_error"
     private const val SERVER_ERROR_PREFIX = "server_error:"
 
     fun fromException(exception: Throwable): String = when (exception) {
@@ -28,7 +28,7 @@ internal object PulseErrorReason {
         is ConnectException -> NO_CONNECTION
         is SSLException -> TLS_ERROR
         is IOException -> NETWORK_ERROR
-        else -> UNEXPECTED_ERROR
+        else -> UNKNOWN_ERROR
     }
 
     fun serverError(httpStatus: Int): String = "$SERVER_ERROR_PREFIX$httpStatus"
