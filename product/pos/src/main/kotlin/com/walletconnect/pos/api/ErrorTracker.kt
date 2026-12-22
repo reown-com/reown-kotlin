@@ -42,7 +42,11 @@ internal class ErrorTracker(
         private const val SDK_TYPE = "pos"
     }
 
-    fun trackError(type: String, message: String, method: String) {
+    /**
+     * @param message fixed reason from [PulseErrorReason]; capped at [PulseErrorReason.MAX_LENGTH].
+     * @param code HTTP status of the failed response, when there was one.
+     */
+    fun trackError(type: String, message: String, method: String, code: Int? = null) {
         try {
             val event = PulseEvent(
                 eventId = UUID.randomUUID().toString(),
@@ -51,7 +55,8 @@ internal class ErrorTracker(
                     type = type,
                     properties = PulseErrorProperties(
                         message = PulseErrorReason.sanitize(message),
-                        method = method
+                        method = method,
+                        code = code
                     )
                 )
             )

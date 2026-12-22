@@ -211,7 +211,7 @@ internal class ApiClient(
             if (response.isSuccessful) {
                 val data = response.body()
                 if (data == null) {
-                    ApiResult.Error(ErrorCodes.PARSE_ERROR, "Empty response body", PulseErrorReason.UNKNOWN_ERROR)
+                    ApiResult.Error(ErrorCodes.PARSE_ERROR, "Empty response body", PulseErrorReason.PARSE_ERROR)
                 } else {
                     ApiResult.Success(data)
                 }
@@ -255,7 +255,7 @@ internal class ApiClient(
         // HTTP status line. The reason-phrase is empty under HTTP/2, so synthesize a message from
         // the status code to avoid surfacing a blank error.
         if (!errorBody.isNullOrBlank()) {
-            errorTracker.trackError(PulseErrorType.PARSE_ERROR, PulseErrorReason.serverError(response.code()), "parseErrorResponse")
+            errorTracker.trackError(PulseErrorType.PARSE_ERROR, PulseErrorReason.serverError(response.code()), "parseErrorResponse", code = response.code())
         }
         return ApiErrorDetails(
             code = "HTTP_${response.code()}",
@@ -288,7 +288,7 @@ internal class ApiClient(
             if (response.isSuccessful) {
                 val data = response.body()
                 if (data == null) {
-                    ApiResult.Error(ErrorCodes.PARSE_ERROR, "Empty response body", PulseErrorReason.UNKNOWN_ERROR)
+                    ApiResult.Error(ErrorCodes.PARSE_ERROR, "Empty response body", PulseErrorReason.PARSE_ERROR)
                 } else {
                     ApiResult.Success(data)
                 }

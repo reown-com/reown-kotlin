@@ -7,6 +7,8 @@ import com.walletconnect.pos.api.ErrorTracker
 import com.walletconnect.pos.api.EventTracker
 import com.walletconnect.pos.api.PulseErrorReason
 import com.walletconnect.pos.api.PulseErrorType
+import com.squareup.moshi.JsonDataException
+import com.squareup.moshi.JsonEncodingException
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -40,7 +42,7 @@ class TelemetryRedactionTest {
     private val trackedMessages = mutableListOf<String>()
 
     init {
-        every { errorTracker.trackError(any(), capture(trackedMessages), any()) } returns Unit
+        every { errorTracker.trackError(any(), capture(trackedMessages), any(), any()) } returns Unit
     }
 
     @Test
@@ -50,7 +52,7 @@ class TelemetryRedactionTest {
         val result = apiClient.getPaymentStatus("pay_123")
 
         verify(exactly = 1) {
-            errorTracker.trackError(PulseErrorType.PARSE_ERROR, "server_error:502", "parseErrorResponse")
+            errorTracker.trackError(PulseErrorType.PARSE_ERROR, "server_error:502", "parseErrorResponse", 502)
         }
         assertNoSecretTracked()
         // User-facing error is unchanged: it still falls back to the HTTP status line.
@@ -104,6 +106,9 @@ class TelemetryRedactionTest {
         assertEquals(PulseErrorReason.NO_CONNECTION, PulseErrorReason.fromException(java.net.ConnectException(SECRET)))
         assertEquals(PulseErrorReason.TLS_ERROR, PulseErrorReason.fromException(SSLHandshakeException(SECRET)))
         assertEquals(PulseErrorReason.NETWORK_ERROR, PulseErrorReason.fromException(IOException(SECRET)))
+        // JsonEncodingException extends IOException: it must still map to parse_error.
+        assertEquals(PulseErrorReason.PARSE_ERROR, PulseErrorReason.fromException(JsonEncodingException(SECRET)))
+        assertEquals(PulseErrorReason.PARSE_ERROR, PulseErrorReason.fromException(JsonDataException(SECRET)))
         assertEquals(PulseErrorReason.UNKNOWN_ERROR, PulseErrorReason.fromException(IllegalStateException(SECRET)))
         assertEquals(PulseErrorReason.UNKNOWN_ERROR, PulseErrorReason.fromException(RuntimeException()))
     }
@@ -114,9 +119,54 @@ class TelemetryRedactionTest {
         assertEquals("no_connection", PulseErrorReason.NO_CONNECTION)
         assertEquals("tls_error", PulseErrorReason.TLS_ERROR)
         assertEquals("network_error", PulseErrorReason.NETWORK_ERROR)
+        assertEquals("parse_error", PulseErrorReason.PARSE_ERROR)
         assertEquals("unknown_error", PulseErrorReason.UNKNOWN_ERROR)
         assertEquals("server_error:404", PulseErrorReason.serverError(404))
         assertEquals(64, PulseErrorReason.MAX_LENGTH)
+    }
+
+    @Test
+    fun `malformed success body is tracked as parse_error with the pulse type unchanged`() = runTest {
+        val apiClient = apiClient { request -> request.respond(code = 200, body = "{\"status\": $SECRET") }
+
+        val result = apiClient.getPaymentStatus("pay_123")
+
+        verify(exactly = 1) {
+            errorTracker.trackError(PulseErrorType.NETWORK_ERROR, PulseErrorReason.PARSE_ERROR, "getPaymentStatus")
+        }
+        assertNoSecretTracked()
+        assertEquals(PulseErrorReason.PARSE_ERROR, (result as ApiResult.Error).reason)
+    }
+
+    @Test
+    fun `success body that fails validation is tracked as parse_error`() = runTest {
+        val apiClient = apiClient { request -> request.respond(code = 200, body = "{\"status\":\"$SECRET\"}") }
+
+        val result = apiClient.getPaymentStatus("pay_123")
+
+        verify(exactly = 1) {
+            errorTracker.trackError(PulseErrorType.SDK_ERROR, PulseErrorReason.PARSE_ERROR, "getPaymentStatus")
+        }
+        assertNoSecretTracked()
+        assertEquals(PulseErrorReason.PARSE_ERROR, (result as ApiResult.Error).reason)
+    }
+
+    @Test
+    fun `empty success body carries the parse_error reason`() = runTest {
+        val apiClient = apiClient { request -> request.respond(code = 204, body = "") }
+
+        val result = apiClient.getTransactionHistory()
+
+        assertEquals(ApiResult.Error("PARSE_ERROR", "Empty response body", PulseErrorReason.PARSE_ERROR), result)
+    }
+
+    @Test
+    fun `ErrorTracker sends the HTTP status as a numeric code only when there is one`() {
+        val withCode = sendThroughErrorTracker(code = 429)
+        val withoutCode = sendThroughErrorTracker(code = null)
+
+        assertTrue(withCode, withCode.contains("\"properties\":{\"message\":\"server_error:429\",\"method\":\"m\",\"code\":429}"))
+        assertFalse(withoutCode, withoutCode.contains("\"code\""))
     }
 
     @Test
@@ -150,6 +200,28 @@ class TelemetryRedactionTest {
         scope.cancel()
         assertFalse(sentBody.contains(SECRET))
         assertTrue(sentBody.contains("\"message\":\"${"a".repeat(PulseErrorReason.MAX_LENGTH)}\""))
+    }
+
+    private fun sendThroughErrorTracker(code: Int?): String {
+        val latch = CountDownLatch(1)
+        var sentBody = ""
+        val httpClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val buffer = Buffer()
+                chain.request().body?.writeTo(buffer)
+                sentBody = buffer.readUtf8()
+                latch.countDown()
+                chain.request().respond(code = 200, body = "{}")
+            }
+            .build()
+        val scope = CoroutineScope(SupervisorJob())
+        val tracker = ErrorTracker(scope, moshi, httpClient, baseUrl = "http://localhost/")
+
+        tracker.trackError(PulseErrorType.PARSE_ERROR, PulseErrorReason.serverError(429), "m", code)
+
+        assertTrue(latch.await(5, TimeUnit.SECONDS))
+        scope.cancel()
+        return sentBody
     }
 
     private fun assertNoSecretTracked() {
