@@ -82,8 +82,12 @@ internal class EventTracker(
         sendEvent(paymentId, EventType.PAYMENT_COMPLETED, context.toEventPayload())
     }
 
-    fun trackPaymentFailed(paymentId: String, context: PaymentContext?, error: Pos.PaymentEvent.PaymentError) {
-        val payload = context?.toErrorEventPayload(error) ?: error.toErrorPayload()
+    /**
+     * @param reason fixed telemetry reason sent as `error_message`. The error's own message may
+     * hold server or exception text and is never sent.
+     */
+    fun trackPaymentFailed(paymentId: String, context: PaymentContext?, error: Pos.PaymentEvent.PaymentError, reason: String) {
+        val payload = context?.toErrorEventPayload(error, reason) ?: error.toErrorPayload(reason)
         sendEvent(paymentId, EventType.PAYMENT_FAILED, payload)
     }
 

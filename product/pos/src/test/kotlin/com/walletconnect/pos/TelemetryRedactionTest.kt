@@ -54,7 +54,7 @@ class TelemetryRedactionTest {
         }
         assertNoSecretTracked()
         // User-facing error is unchanged: it still falls back to the HTTP status line.
-        assertEquals(ApiResult.Error("HTTP_502", "HTTP 502 error"), result)
+        assertEquals(ApiResult.Error("HTTP_502", "HTTP 502 error", "server_error:502"), result)
     }
 
     @Test

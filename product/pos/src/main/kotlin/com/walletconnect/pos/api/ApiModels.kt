@@ -71,7 +71,11 @@ internal data class ApiErrorDetails(
 
 internal sealed class ApiResult<out T> {
     data class Success<T>(val data: T) : ApiResult<T>()
-    data class Error(val code: String, val message: String) : ApiResult<Nothing>()
+    /**
+     * @param message user-facing text, may hold server or exception text; never sent to telemetry.
+     * @param reason fixed telemetry reason from [PulseErrorReason].
+     */
+    data class Error(val code: String, val message: String, val reason: String) : ApiResult<Nothing>()
 }
 
 internal object PaymentStatus {

@@ -7,7 +7,8 @@ import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 
 /**
- * Fixed vocabulary for the free-text `message` field of POS pulse error events.
+ * Fixed vocabulary for the free-text fields of POS telemetry: the `message` of pulse error
+ * events and the `error_message` of ingest `payment_failed` events.
  *
  * Raw exception messages and server response bodies must never reach telemetry:
  * reasons are derived from exception types and HTTP status codes only.
