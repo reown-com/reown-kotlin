@@ -54,14 +54,34 @@ internal fun mapStatusToPaymentEvent(
         PaymentStatus.REQUIRES_ACTION -> Pos.PaymentEvent.PaymentRequested
         PaymentStatus.PROCESSING -> Pos.PaymentEvent.PaymentProcessing
         PaymentStatus.SUCCEEDED -> Pos.PaymentEvent.PaymentSuccess(paymentId, info?.toPaymentInfo())
-        PaymentStatus.EXPIRED -> Pos.PaymentEvent.PaymentError.PaymentExpired("Payment has expired")
+        PaymentStatus.EXPIRED -> Pos.PaymentEvent.PaymentError.PaymentExpired(PaymentStatusMessages.EXPIRED)
         PaymentStatus.FAILED -> when (failureCode) {
             FailureCodes.DECLINED_USER -> Pos.PaymentEvent.PaymentError.DeclinedUser
-            else -> Pos.PaymentEvent.PaymentError.PaymentFailed("Payment failed")
+            else -> Pos.PaymentEvent.PaymentError.PaymentFailed(PaymentStatusMessages.FAILED)
         }
-        PaymentStatus.CANCELLED -> Pos.PaymentEvent.PaymentError.PaymentCancelled("Payment cancelled")
+        PaymentStatus.CANCELLED -> Pos.PaymentEvent.PaymentError.PaymentCancelled(PaymentStatusMessages.CANCELLED)
         else -> Pos.PaymentEvent.PaymentError.Undefined("Unknown payment status: $status")
     }
+}
+
+internal object PaymentStatusMessages {
+    const val EXPIRED = "Payment has expired"
+    const val FAILED = "Payment failed"
+    const val CANCELLED = "Payment cancelled"
+}
+
+/**
+ * Telemetry reason for a payment error built by [mapStatusToPaymentEvent].
+ *
+ * Chosen by error type, never read from the message: the "Unknown payment status" message
+ * embeds a server value, so it maps to [PulseErrorReason.UNKNOWN_ERROR].
+ */
+internal fun Pos.PaymentEvent.PaymentError.statusFailureReason(): String = when (this) {
+    is Pos.PaymentEvent.PaymentError.PaymentExpired -> PaymentStatusMessages.EXPIRED
+    is Pos.PaymentEvent.PaymentError.PaymentFailed -> PaymentStatusMessages.FAILED
+    is Pos.PaymentEvent.PaymentError.PaymentCancelled -> PaymentStatusMessages.CANCELLED
+    is Pos.PaymentEvent.PaymentError.DeclinedUser -> ""
+    else -> PulseErrorReason.UNKNOWN_ERROR
 }
 
 internal fun PaymentInfoDto.toPaymentInfo(): Pos.PaymentInfo {

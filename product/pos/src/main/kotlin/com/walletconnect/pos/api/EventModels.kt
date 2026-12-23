@@ -64,21 +64,19 @@ internal data class PaymentContext(
         )
     }
 
-    fun toErrorEventPayload(error: Pos.PaymentEvent.PaymentError): EventPayload {
-        val basePayload = toEventPayload()
-        val errorMapping = error.toErrorFields()
-        return basePayload.copy(
-            errorCategory = errorMapping.category,
-            errorCode = errorMapping.code,
-            errorMessage = errorMapping.message
+    fun toErrorEventPayload(error: Pos.PaymentEvent.PaymentError, reason: String): EventPayload {
+        val errorFields = error.toErrorFields()
+        return toEventPayload().copy(
+            errorCategory = errorFields.category,
+            errorCode = errorFields.code,
+            errorMessage = PulseErrorReason.sanitize(reason)
         )
     }
 }
 
 internal data class ErrorFields(
     val category: String,
-    val code: String,
-    val message: String
+    val code: String
 )
 
 internal object EventType {
@@ -108,56 +106,22 @@ internal object ErrorCode {
     const val UNDEFINED_ERROR = "UNDEFINED_ERROR"
 }
 
-internal fun Pos.PaymentEvent.PaymentError.toErrorFields(): ErrorFields {
-    return when (this) {
-        is Pos.PaymentEvent.PaymentError.CreatePaymentFailed -> ErrorFields(
-            category = ErrorCategory.API,
-            code = ErrorCode.CREATE_PAYMENT_FAILED,
-            message = message
-        )
-        is Pos.PaymentEvent.PaymentError.PaymentFailed -> ErrorFields(
-            category = ErrorCategory.PAYMENT,
-            code = ErrorCode.PAYMENT_FAILED,
-            message = message
-        )
-        is Pos.PaymentEvent.PaymentError.PaymentCancelled -> ErrorFields(
-            category = ErrorCategory.PAYMENT,
-            code = ErrorCode.PAYMENT_CANCELLED,
-            message = message
-        )
-        is Pos.PaymentEvent.PaymentError.PaymentNotFound -> ErrorFields(
-            category = ErrorCategory.API,
-            code = ErrorCode.PAYMENT_NOT_FOUND,
-            message = message
-        )
-        is Pos.PaymentEvent.PaymentError.PaymentExpired -> ErrorFields(
-            category = ErrorCategory.PAYMENT,
-            code = ErrorCode.PAYMENT_EXPIRED,
-            message = message
-        )
-        is Pos.PaymentEvent.PaymentError.InvalidPaymentRequest -> ErrorFields(
-            category = ErrorCategory.VALIDATION,
-            code = ErrorCode.INVALID_PAYMENT_REQUEST,
-            message = message
-        )
-        is Pos.PaymentEvent.PaymentError.DeclinedUser -> ErrorFields(
-            category = ErrorCategory.API,
-            code = ErrorCode.DECLINED_USER,
-            message = ""
-        )
-        is Pos.PaymentEvent.PaymentError.Undefined -> ErrorFields(
-            category = ErrorCategory.UNKNOWN,
-            code = ErrorCode.UNDEFINED_ERROR,
-            message = message
-        )
-    }
+internal fun Pos.PaymentEvent.PaymentError.toErrorFields(): ErrorFields = when (this) {
+    is Pos.PaymentEvent.PaymentError.CreatePaymentFailed -> ErrorFields(ErrorCategory.API, ErrorCode.CREATE_PAYMENT_FAILED)
+    is Pos.PaymentEvent.PaymentError.PaymentFailed -> ErrorFields(ErrorCategory.PAYMENT, ErrorCode.PAYMENT_FAILED)
+    is Pos.PaymentEvent.PaymentError.PaymentCancelled -> ErrorFields(ErrorCategory.PAYMENT, ErrorCode.PAYMENT_CANCELLED)
+    is Pos.PaymentEvent.PaymentError.PaymentNotFound -> ErrorFields(ErrorCategory.API, ErrorCode.PAYMENT_NOT_FOUND)
+    is Pos.PaymentEvent.PaymentError.PaymentExpired -> ErrorFields(ErrorCategory.PAYMENT, ErrorCode.PAYMENT_EXPIRED)
+    is Pos.PaymentEvent.PaymentError.InvalidPaymentRequest -> ErrorFields(ErrorCategory.VALIDATION, ErrorCode.INVALID_PAYMENT_REQUEST)
+    is Pos.PaymentEvent.PaymentError.DeclinedUser -> ErrorFields(ErrorCategory.API, ErrorCode.DECLINED_USER)
+    is Pos.PaymentEvent.PaymentError.Undefined -> ErrorFields(ErrorCategory.UNKNOWN, ErrorCode.UNDEFINED_ERROR)
 }
 
-internal fun Pos.PaymentEvent.PaymentError.toErrorPayload(): EventPayload {
+internal fun Pos.PaymentEvent.PaymentError.toErrorPayload(reason: String): EventPayload {
     val errorFields = toErrorFields()
     return EventPayload(
         errorCategory = errorFields.category,
         errorCode = errorFields.code,
-        errorMessage = errorFields.message
+        errorMessage = PulseErrorReason.sanitize(reason)
     )
 }

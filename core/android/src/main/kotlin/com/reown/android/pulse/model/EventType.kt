@@ -11,7 +11,7 @@ object EventType {
     const val INIT: String = "INIT"
 
     @get:JvmSynthetic
-    const val TRACK: String = "TRACE"
+    const val TRACK: String = "track"
 
     object Error {
         @get:JvmSynthetic
@@ -105,6 +105,9 @@ object EventType {
 
         @get:JvmSynthetic
         const val CONNECT_ERROR: String = "CONNECT_ERROR"
+
+        @get:JvmSynthetic
+        const val USER_REJECTED: String = "USER_REJECTED"
 
         @get:JvmSynthetic
         const val DISCONNECT_SUCCESS: String = "DISCONNECT_SUCCESS"

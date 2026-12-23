@@ -83,10 +83,10 @@ class AppKitState(
 
     private fun sendModalCloseOrOpenEvents(event: ComponentEvent) {
         when {
-            event.isOpen && isConnected.value -> sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.MODAL_OPEN, Properties(connected = true)))
-            event.isOpen && !isConnected.value -> sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.MODAL_OPEN, Properties(connected = false)))
-            !event.isOpen && isConnected.value -> sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.MODAL_CLOSE, Properties(connected = true)))
-            !event.isOpen && !isConnected.value -> sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.MODAL_CLOSE, Properties(connected = false)))
+            event.isOpen && isConnected.value -> sendEventUseCase.send(Props(type = EventType.TRACK, event = EventType.Track.MODAL_OPEN, properties = Properties(connected = true)))
+            event.isOpen && !isConnected.value -> sendEventUseCase.send(Props(type = EventType.TRACK, event = EventType.Track.MODAL_OPEN, properties = Properties(connected = false)))
+            !event.isOpen && isConnected.value -> sendEventUseCase.send(Props(type = EventType.TRACK, event = EventType.Track.MODAL_CLOSE, properties = Properties(connected = true)))
+            !event.isOpen && !isConnected.value -> sendEventUseCase.send(Props(type = EventType.TRACK, event = EventType.Track.MODAL_CLOSE, properties = Properties(connected = false)))
         }
     }
 
@@ -115,7 +115,7 @@ class AppKitState(
 
     internal fun openAppKit(shouldOpenChooseNetwork: Boolean = false, isActiveNetwork: Boolean = false) {
         if (shouldOpenChooseNetwork && isActiveNetwork) {
-            sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.CLICK_NETWORKS))
+            sendEventUseCase.send(Props(type = EventType.TRACK, event = EventType.Track.CLICK_NETWORKS))
         }
 
         navController.openAppKit(

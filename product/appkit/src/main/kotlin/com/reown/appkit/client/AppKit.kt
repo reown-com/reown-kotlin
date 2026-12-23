@@ -131,7 +131,7 @@ object AppKit {
                 .onFailure { error -> return@onInitializedClient onError(Modal.Model.Error(error)) }
                 .onSuccess {
                     onSuccess()
-                    appKitEngine.send(Props(event = EventType.TRACK, type = EventType.Track.MODAL_LOADED))
+                    appKitEngine.send(Props(type = EventType.TRACK, event = EventType.Track.MODAL_LOADED))
                 }
         } else {
             onError(Modal.Model.Error(AppKitClientAlreadyInitializedException()))

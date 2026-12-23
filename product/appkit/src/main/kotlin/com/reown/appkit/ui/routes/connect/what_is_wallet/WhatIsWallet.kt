@@ -32,7 +32,7 @@ internal fun WhatIsWallet(
 ) {
     val sendEventUseCase: SendEventInterface = wcKoinApp.koin.get()
     WhatIsWallet {
-        sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.CLICK_GET_WALLET))
+        sendEventUseCase.send(Props(type = EventType.TRACK, event = EventType.Track.CLICK_GET_WALLET))
         navController.navigate(Route.GET_A_WALLET.path)
     }
 }

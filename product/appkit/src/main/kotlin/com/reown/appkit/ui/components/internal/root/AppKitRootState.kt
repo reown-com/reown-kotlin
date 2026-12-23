@@ -43,7 +43,7 @@ internal class AppKitRootState(
         get() = navController.currentDestination?.route
 
     fun navigateToHelp() {
-        sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.CLICK_WALLET_HELP,))
+        sendEventUseCase.send(Props(type = EventType.TRACK, event = EventType.Track.CLICK_WALLET_HELP))
         navController.navigate(Route.WHAT_IS_WALLET.path)
     }
 

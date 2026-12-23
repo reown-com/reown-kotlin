@@ -101,17 +101,17 @@ internal class ApiClient(
             } else {
                 val error = parseErrorResponse(response)
                 val paymentError = mapCreatePaymentError(error.code, error.message)
-                eventTracker.trackPaymentFailed(referenceId, null, paymentError)
+                eventTracker.trackPaymentFailed(referenceId, null, paymentError, PulseErrorReason.serverError(response.code()))
                 onEvent(paymentError)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
-            errorTracker.trackError(PulseErrorType.NETWORK_ERROR, e.message ?: "Network error", "createPayment")
+            errorTracker.trackError(PulseErrorType.NETWORK_ERROR, PulseErrorReason.fromException(e), "createPayment")
             val paymentError = Pos.PaymentEvent.PaymentError.CreatePaymentFailed("Network error: ${e.message}")
             onEvent(paymentError)
         } catch (e: Exception) {
-            errorTracker.trackError(PulseErrorType.SDK_ERROR, e.message ?: "Unexpected error", "createPayment")
+            errorTracker.trackError(PulseErrorType.SDK_ERROR, PulseErrorReason.fromException(e), "createPayment")
             val paymentError = Pos.PaymentEvent.PaymentError.Undefined("Unexpected error: ${e.message}")
             onEvent(paymentError)
         }
@@ -173,7 +173,7 @@ internal class ApiClient(
                         } else {
                             activePollingState = null
                             val paymentError = mapErrorCodeToPaymentError(result.code, result.message)
-                            eventTracker.trackPaymentFailed(paymentId, context, paymentError)
+                            eventTracker.trackPaymentFailed(paymentId, context, paymentError, result.reason)
                             onEvent(paymentError)
                             break
                         }
@@ -198,7 +198,7 @@ internal class ApiClient(
             PaymentStatus.SUCCEEDED -> eventTracker.trackPaymentCompleted(paymentId, context)
             PaymentStatus.EXPIRED, PaymentStatus.FAILED, PaymentStatus.CANCELLED -> {
                 if (event is Pos.PaymentEvent.PaymentError) {
-                    eventTracker.trackPaymentFailed(paymentId, context, event)
+                    eventTracker.trackPaymentFailed(paymentId, context, event, event.statusFailureReason())
                 }
             }
         }
@@ -211,22 +211,22 @@ internal class ApiClient(
             if (response.isSuccessful) {
                 val data = response.body()
                 if (data == null) {
-                    ApiResult.Error(ErrorCodes.PARSE_ERROR, "Empty response body")
+                    ApiResult.Error(ErrorCodes.PARSE_ERROR, "Empty response body", PulseErrorReason.PARSE_ERROR)
                 } else {
                     ApiResult.Success(data)
                 }
             } else {
                 val error = parseErrorResponse(response)
-                ApiResult.Error(error.code, error.message)
+                ApiResult.Error(error.code, error.message, PulseErrorReason.serverError(response.code()))
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
-            errorTracker.trackError(PulseErrorType.NETWORK_ERROR, e.message ?: "Network error", "getPaymentStatus")
-            ApiResult.Error(ErrorCodes.NETWORK_ERROR, e.message ?: "Network error")
+            errorTracker.trackError(PulseErrorType.NETWORK_ERROR, PulseErrorReason.fromException(e), "getPaymentStatus")
+            ApiResult.Error(ErrorCodes.NETWORK_ERROR, e.message ?: "Network error", PulseErrorReason.fromException(e))
         } catch (e: Exception) {
-            errorTracker.trackError(PulseErrorType.SDK_ERROR, e.message ?: "Unexpected error", "getPaymentStatus")
-            ApiResult.Error(ErrorCodes.PARSE_ERROR, e.message ?: "Unexpected error")
+            errorTracker.trackError(PulseErrorType.SDK_ERROR, PulseErrorReason.fromException(e), "getPaymentStatus")
+            ApiResult.Error(ErrorCodes.PARSE_ERROR, e.message ?: "Unexpected error", PulseErrorReason.fromException(e))
         }
     }
 
@@ -250,11 +250,12 @@ internal class ApiClient(
 
         parseApiErrorBody(moshi, errorBody)?.let { return it }
 
-        // The body was absent or unparseable — track it (when there was something to parse)
-        // and fall back to the HTTP status line. The reason-phrase is empty under HTTP/2,
-        // so synthesize a message from the status code to avoid surfacing a blank error.
+        // The body was absent or unparseable. When there was something to parse, track only the
+        // status code, never the body, which may hold arbitrary server text. Then fall back to the
+        // HTTP status line. The reason-phrase is empty under HTTP/2, so synthesize a message from
+        // the status code to avoid surfacing a blank error.
         if (!errorBody.isNullOrBlank()) {
-            errorTracker.trackError(PulseErrorType.PARSE_ERROR, "Failed to parse error response: $errorBody", "parseErrorResponse")
+            errorTracker.trackError(PulseErrorType.PARSE_ERROR, PulseErrorReason.serverError(response.code()), "parseErrorResponse", code = response.code())
         }
         return ApiErrorDetails(
             code = "HTTP_${response.code()}",
@@ -287,22 +288,22 @@ internal class ApiClient(
             if (response.isSuccessful) {
                 val data = response.body()
                 if (data == null) {
-                    ApiResult.Error(ErrorCodes.PARSE_ERROR, "Empty response body")
+                    ApiResult.Error(ErrorCodes.PARSE_ERROR, "Empty response body", PulseErrorReason.PARSE_ERROR)
                 } else {
                     ApiResult.Success(data)
                 }
             } else {
                 val error = parseErrorResponse(response)
-                ApiResult.Error(error.code, error.message)
+                ApiResult.Error(error.code, error.message, PulseErrorReason.serverError(response.code()))
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {
-            errorTracker.trackError(PulseErrorType.NETWORK_ERROR, e.message ?: "Network error", "getTransactionHistory")
-            ApiResult.Error(ErrorCodes.NETWORK_ERROR, e.message ?: "Network error")
+            errorTracker.trackError(PulseErrorType.NETWORK_ERROR, PulseErrorReason.fromException(e), "getTransactionHistory")
+            ApiResult.Error(ErrorCodes.NETWORK_ERROR, e.message ?: "Network error", PulseErrorReason.fromException(e))
         } catch (e: Exception) {
-            errorTracker.trackError(PulseErrorType.SDK_ERROR, e.message ?: "Unexpected error", "getTransactionHistory")
-            ApiResult.Error(ErrorCodes.PARSE_ERROR, e.message ?: "Unexpected error")
+            errorTracker.trackError(PulseErrorType.SDK_ERROR, PulseErrorReason.fromException(e), "getTransactionHistory")
+            ApiResult.Error(ErrorCodes.PARSE_ERROR, e.message ?: "Unexpected error", PulseErrorReason.fromException(e))
         }
     }
 

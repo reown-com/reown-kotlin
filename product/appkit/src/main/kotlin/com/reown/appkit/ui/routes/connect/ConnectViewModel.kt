@@ -25,6 +25,7 @@ import com.reown.appkit.ui.navigation.Navigator
 import com.reown.appkit.ui.navigation.NavigatorImpl
 import com.reown.appkit.ui.navigation.Route
 import com.reown.appkit.ui.navigation.connection.toRedirectPath
+import com.reown.appkit.utils.connectErrorProps
 import com.reown.appkit.utils.getSelectedChain
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -131,17 +132,17 @@ internal class ConnectViewModel : ViewModel(), Navigator by NavigatorImpl(), Par
     }
 
     fun navigateToHelp() {
-        sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.CLICK_NETWORK_HELP))
+        sendEventUseCase.send(Props(type = EventType.TRACK, event = EventType.Track.CLICK_NETWORK_HELP))
         navigateTo(Route.WHAT_IS_WALLET.path)
     }
 
     fun navigateToScanQRCode() {
-        sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.SELECT_WALLET, Properties(name = "WalletConnect", platform = ConnectionMethod.QR_CODE)))
+        sendEventUseCase.send(Props(type = EventType.TRACK, event = EventType.Track.SELECT_WALLET, properties = Properties(name = "WalletConnect", platform = ConnectionMethod.QR_CODE)))
         connectWalletConnect(name = "WalletConnect", method = ConnectionMethod.QR_CODE, linkMode = null) { navigateTo(Route.QR_CODE.path) }
     }
 
     fun navigateToRedirectRoute(wallet: Wallet) {
-        sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.SELECT_WALLET, Properties(name = wallet.name, platform = wallet.toConnectionType())))
+        sendEventUseCase.send(Props(type = EventType.TRACK, event = EventType.Track.SELECT_WALLET, properties = Properties(name = wallet.name, platform = wallet.toConnectionType())))
         saveRecentWalletUseCase(wallet.id)
         walletsDataStore.updateRecentWallet(wallet.id)
         navigateTo(wallet.toRedirectPath())
@@ -154,7 +155,7 @@ internal class ConnectViewModel : ViewModel(), Navigator by NavigatorImpl(), Par
     }
 
     fun navigateToAllWallets() {
-        sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.CLICK_ALL_WALLETS))
+        sendEventUseCase.send(Props(type = EventType.TRACK, event = EventType.Track.CLICK_ALL_WALLETS))
         clearSearch()
         navigateTo(Route.ALL_WALLETS.path)
     }
@@ -167,7 +168,7 @@ internal class ConnectViewModel : ViewModel(), Navigator by NavigatorImpl(), Par
                 authParams = if (AppKit.selectedChain != null) AppKit.authPayloadParams!!.copy(chains = listOf(AppKit.selectedChain!!.id)) else AppKit.authPayloadParams!!,
                 onSuccess = { onSuccess(it) },
                 onError = {
-                    sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.CONNECT_ERROR, Properties(message = it.message ?: "Relay error while connecting")))
+                    sendEventUseCase.send(connectErrorProps(it))
                     showError(it.localizedMessage)
                     logger.error(it)
                 }
@@ -178,7 +179,7 @@ internal class ConnectViewModel : ViewModel(), Navigator by NavigatorImpl(), Par
                 sessionParams = sessionParams,
                 onSuccess = onSuccess,
                 onError = {
-                    sendEventUseCase.send(Props(EventType.TRACK, EventType.Track.CONNECT_ERROR, Properties(message = it.message ?: "Relay error while connecting")))
+                    sendEventUseCase.send(connectErrorProps(it))
                     showError(it.localizedMessage)
                     logger.error(it)
                 }

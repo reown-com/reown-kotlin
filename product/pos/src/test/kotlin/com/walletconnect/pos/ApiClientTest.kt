@@ -7,6 +7,7 @@ import com.walletconnect.pos.api.ErrorCodes
 import com.walletconnect.pos.api.GetPaymentStatusResponse
 import com.walletconnect.pos.api.PayApi
 import com.walletconnect.pos.api.PaymentStatus
+import com.walletconnect.pos.api.PulseErrorReason
 import com.walletconnect.pos.api.parseApiErrorBody
 import io.mockk.coEvery
 import io.mockk.mockk
@@ -302,7 +303,7 @@ class ApiClientTest {
             if (response.isSuccessful) {
                 val data = response.body()
                 if (data == null) {
-                    ApiResult.Error(ErrorCodes.PARSE_ERROR, "Empty response body")
+                    ApiResult.Error(ErrorCodes.PARSE_ERROR, "Empty response body", PulseErrorReason.PARSE_ERROR)
                 } else {
                     ApiResult.Success(data)
                 }
@@ -315,12 +316,12 @@ class ApiClientTest {
                         code = "HTTP_${response.code()}",
                         message = response.message().ifBlank { "HTTP ${response.code()} error" }
                     )
-                ApiResult.Error(details.code, details.message)
+                ApiResult.Error(details.code, details.message, PulseErrorReason.serverError(response.code()))
             }
         } catch (e: IOException) {
-            ApiResult.Error(ErrorCodes.NETWORK_ERROR, e.message ?: "Network error")
+            ApiResult.Error(ErrorCodes.NETWORK_ERROR, e.message ?: "Network error", PulseErrorReason.fromException(e))
         } catch (e: Exception) {
-            ApiResult.Error(ErrorCodes.PARSE_ERROR, e.message ?: "Unexpected error")
+            ApiResult.Error(ErrorCodes.PARSE_ERROR, e.message ?: "Unexpected error", PulseErrorReason.fromException(e))
         }
     }
 }

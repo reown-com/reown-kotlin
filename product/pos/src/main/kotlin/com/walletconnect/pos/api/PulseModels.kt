@@ -21,7 +21,8 @@ internal data class PulseProps(
 @JsonClass(generateAdapter = true)
 internal data class PulseErrorProperties(
     @param:Json(name = "message") val message: String?,
-    @param:Json(name = "method") val method: String?
+    @param:Json(name = "method") val method: String?,
+    @param:Json(name = "code") val code: Int? = null
 )
 
 internal object PulseErrorType {
