@@ -104,7 +104,7 @@ class Web3WalletViewModel : ViewModel() {
                 SignEvent.SessionAuthenticate
             }
 
-            is Wallet.Model.SessionDelete -> SignEvent.Disconnect
+            is Wallet.Model.SessionDelete -> SignEvent.Disconnect((wcEvent as? Wallet.Model.SessionDelete.Success)?.topic)
             is Wallet.Model.SessionProposal -> {
                 _isLoadingFlow.value = false
                 SignEvent.SessionProposal
