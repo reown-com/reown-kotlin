@@ -67,7 +67,7 @@ private val mapAdapter = object : ColumnAdapter<Map<String, String>, String> {
 }
 
 /** SignEngine with a real database, request queue and request use cases. The relay, link mode, crypto and JSON-RPC history are fakes. */
-internal class SignEngineHarness {
+internal class SignEngineHarness(defaultRequestExpiryInSeconds: Long = 300) {
     private val db = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).let { driver ->
         SignDatabase.Schema.create(driver)
         SignDatabase(
@@ -80,7 +80,7 @@ internal class SignEngineHarness {
             TempNamespaceDaoAdapter = TempNamespaceDao.Adapter(listAdapter, listAdapter, listAdapter, listAdapter)
         )
     }
-    val requestQueue = SessionRequestQueue()
+    val requestQueue = SessionRequestQueue(defaultRequestExpiryInSeconds)
     val sessions = SessionStorageRepository(
         db.sessionDaoQueries, db.namespaceDaoQueries, db.proposalNamespaceDaoQueries, db.optionalNamespaceDaoQueries, db.tempNamespaceDaoQueries, requestQueue
     )

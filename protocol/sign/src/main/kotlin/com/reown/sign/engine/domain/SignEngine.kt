@@ -432,7 +432,7 @@ internal class SignEngine(
                     val pendingRequests = getPendingSessionRequests()
                     pendingRequests
                         .onEach { pendingRequest ->
-                            pendingRequest.expiry?.let {
+                            (pendingRequest.expiry ?: sessionRequestQueue.expiryOf(pendingRequest.id))?.let {
                                 if (it.isExpired()) {
                                     deleteRequestByIdUseCase(pendingRequest.id)
                                     _engineEvent.emit(pendingRequest.toExpiredSessionRequest())

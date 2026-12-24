@@ -38,7 +38,7 @@ import org.koin.dsl.koinApplication
 class SessionRequestDeliveryTest {
     private val originalScope = scope
     private val originalKoin = wcKoinApp
-    private val harness = SignEngineHarness()
+    private var harness = SignEngineHarness()
     private val events = mutableListOf<EngineEvent>()
     private val wallet = WalletDelegate()
     private lateinit var protocol: SignProtocol
@@ -164,6 +164,20 @@ class SessionRequestDeliveryTest {
         val expired = events.indexOfFirst { it is EngineDO.ExpiredRequest && it.id == 1L }
         val next = events.indexOfFirst { it is EngineDO.SessionRequestEvent && it.request.request.id == 2L }
         assertTrue("expired event at $expired, next request at $next", expired in 0 until next)
+    }
+
+    @Test
+    fun `should expire a request sent without expiry and deliver the next one`() = runTest {
+        harness = SignEngineHarness(defaultRequestExpiryInSeconds = 1)
+        harness.addSession("s1"); start()
+        harness.arrive(1, "s1", expiry = null); harness.arrive(2, "s1"); runCurrent()
+        assertEquals(listOf(1L), wallet.requestIds)
+        waitForExpiry()
+        advanceTimeBy(31_000)
+
+        assertEquals(1, events.count { it is EngineDO.ExpiredRequest && it.id == 1L })
+        assertEquals(setOf(2L), harness.pending.keys)
+        assertEquals(listOf(1L, 2L), wallet.requestIds)
     }
 
     @Test

@@ -2,7 +2,10 @@
 
 package com.reown.sign.engine
 
+import com.reown.android.internal.common.model.Expiry
 import com.reown.android.internal.utils.CoreValidator.isExpired
+import com.reown.android.internal.utils.currentTimeInSeconds
+import com.reown.android.internal.utils.fiveMinutesInSeconds
 import com.reown.sign.engine.model.EngineDO
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -15,9 +18,11 @@ import kotlinx.coroutines.flow.flow
  * current one is finished: answered, expired, or its session was deleted. Delivery starts once the requests stored by a previous process are
  * restored and a wallet delegate is listening.
  *
+ * A request that the dapp sent without expiry expires [defaultExpiryInSeconds] after it is delivered, so that it cannot block the next ones forever.
+ *
  * Every operation only changes state under [lock]. [events] has a single collector, which picks the next request and emits it outside the lock.
  */
-internal class SessionRequestQueue {
+internal class SessionRequestQueue(private val defaultExpiryInSeconds: Long = fiveMinutesInSeconds) {
     private val lock = Any()
     private val requests = LinkedHashMap<Long, EngineDO.SessionRequestEvent>()
     private val finishedIds = mutableSetOf<Long>()
@@ -80,6 +85,9 @@ internal class SessionRequestQueue {
         requests.values.filter { it.request.topic == topic }.forEach { finish(it.id) }
     }
 
+    /** The expiry sent by the dapp or, once the request is delivered, the default one. */
+    fun expiryOf(id: Long): Expiry? = synchronized(lock) { requests[id]?.request?.expiry }
+
     /** Delivers nothing while [block] runs, so that the wallet gets the events emitted by [block] before the next request. */
     suspend fun <T> holdDelivery(block: suspend () -> T): T {
         update { holds++ }
@@ -92,7 +100,9 @@ internal class SessionRequestQueue {
 
     private fun takeNext(): EngineDO.SessionRequestEvent? = synchronized(lock) {
         if (!isRestored || !isWalletListening || holds > 0 || currentId != null) return null
-        requests.values.firstOrNull { it.id !in answeringIds && !it.isExpired() }?.also { currentId = it.id }
+        val next = requests.values.firstOrNull { it.id !in answeringIds && !it.isExpired() } ?: return null
+        currentId = next.id
+        next.withExpiry().also { requests[it.id] = it }
     }
 
     private fun finish(id: Long) {
@@ -105,6 +115,9 @@ internal class SessionRequestQueue {
         synchronized(lock) { change() }
         changes.trySend(Unit)
     }
+
+    private fun EngineDO.SessionRequestEvent.withExpiry() =
+        if (request.expiry != null) this else copy(request = request.copy(expiry = Expiry(currentTimeInSeconds + defaultExpiryInSeconds)))
 
     private fun EngineDO.SessionRequestEvent.isAcceptable() = id !in finishedIds && request.topic !in deletedTopics
     private fun EngineDO.SessionRequestEvent.isExpired() = request.expiry?.isExpired() == true

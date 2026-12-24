@@ -157,6 +157,19 @@ class SessionRequestQueueTest {
     }
 
     @Test
+    fun `should start the default expiry when a request without expiry is delivered`() = runTest {
+        start()
+        val sentExpiry = nowSec() + 1_000
+        queue.add(event(1)); queue.add(event(2)); queue.add(event(3, expiry = sentExpiry))
+        assertEquals(300.0, (queue.expiryOf(1)!!.seconds - nowSec()).toDouble(), 5.0)
+        assertEquals("a waiting request has no expiry yet", null, queue.expiryOf(2))
+        assertEquals(sentExpiry, queue.expiryOf(3)?.seconds)
+
+        queue.onAnswered(1)
+        assertEquals(300.0, (queue.expiryOf(2)!!.seconds - nowSec()).toDouble(), 5.0)
+    }
+
+    @Test
     fun `should reject a request that arrives after its session was deleted`() = runTest {
         start()
         queue.onSessionDeleted("deleted")
