@@ -6,6 +6,7 @@ import com.reown.android.di.sdkBaseStorageModule
 import com.reown.android.internal.common.di.AndroidCommonDITags
 import com.reown.android.internal.common.di.deleteDatabase
 import app.cash.sqldelight.ColumnAdapter
+import com.reown.sign.engine.SessionRequestQueue
 import com.reown.sign.SignDatabase
 import com.reown.sign.storage.authenticate.AuthenticateResponseTopicRepository
 import com.reown.sign.storage.data.dao.namespace.NamespaceDao
@@ -127,13 +128,16 @@ internal fun storageModule(dbName: String): Module = module {
         get<SignDatabase>().linkModeDaoQueries
     }
 
+    single { SessionRequestQueue() }
+
     single {
         SessionStorageRepository(
             sessionDaoQueries = get(),
             namespaceDaoQueries = get(),
             requiredNamespaceDaoQueries = get(),
             optionalNamespaceDaoQueries = get(),
-            tempNamespaceDaoQueries = get()
+            tempNamespaceDaoQueries = get(),
+            sessionRequestQueue = get()
         )
     }
 

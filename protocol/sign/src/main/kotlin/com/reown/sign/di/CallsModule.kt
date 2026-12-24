@@ -168,7 +168,8 @@ internal fun callsModule() = module {
             metadataStorageRepository = get(),
             insertEventUseCase = get(),
             clientId = get(named(AndroidCommonDITags.CLIENT_ID)),
-            TNV = get()
+            TNV = get(),
+            sessionRequestQueue = get()
         )
     }
 

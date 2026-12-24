@@ -84,6 +84,7 @@ fun ChainAbstractionRoute(navController: NavHostController, isError: Boolean, ch
             is SessionRequestUI.Content -> {
                 val allowButtonColor = getColor(sessionRequestUI.peerContextUI)
                 WalletKitDelegate.currentId = sessionRequestUI.requestId
+                WalletKitDelegate.currentTopic = sessionRequestUI.topic
 
                 SemiTransparentDialog {
                     Spacer(modifier = Modifier.height(24.dp))

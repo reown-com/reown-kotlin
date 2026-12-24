@@ -37,7 +37,8 @@ FROM JsonRpcHistoryDao;
 getPendingSessionRequests:
 SELECT request_id, topic, method, body, response, transport_type
 FROM JsonRpcHistoryDao
-WHERE method = "wc_sessionRequest" AND response IS NULL;
+WHERE method = "wc_sessionRequest" AND response IS NULL
+ORDER BY id;
 
 doesJsonRpcNotExist:
 SELECT NOT EXISTS (

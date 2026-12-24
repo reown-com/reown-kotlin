@@ -13,6 +13,7 @@ import com.reown.foundation.common.model.Ttl
 import com.reown.foundation.util.Logger
 import com.reown.sign.common.model.type.Sequences
 import com.reown.sign.common.model.vo.clientsync.session.params.SignParams
+import com.reown.sign.engine.SessionRequestQueue
 import com.reown.sign.engine.model.mapper.toEngineDO
 import com.reown.sign.storage.sequence.SessionStorageRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -24,6 +25,7 @@ internal class OnSessionDeleteUseCase(
     private val jsonRpcInteractor: RelayJsonRpcInteractorInterface,
     private val sessionStorageRepository: SessionStorageRepository,
     private val crypto: KeyManagementRepository,
+    private val sessionRequestQueue: SessionRequestQueue,
     private val logger: Logger
 ) {
     private val _events: MutableSharedFlow<EngineEvent> = MutableSharedFlow()
@@ -38,13 +40,15 @@ internal class OnSessionDeleteUseCase(
                 jsonRpcInteractor.respondWithError(request, Uncategorized.NoMatchingTopic(Sequences.SESSION.name, request.topic.value), irnParams)
                 return@supervisorScope
             }
-            sessionStorageRepository.deleteSession(request.topic)
-            runCatching { crypto.removeKeys(request.topic.value) }.onFailure { logger.error("Remove keys exception: $it") }
-            jsonRpcInteractor.unsubscribe(request.topic,
-                onFailure = { error -> logger.error("Session delete received on topic: ${request.topic} - unsubscribe error $error") }
-            )
-            logger.log("Session delete received on topic: ${request.topic} - emitting")
-            _events.emit(params.toEngineDO(request.topic))
+            sessionRequestQueue.holdDelivery {
+                sessionStorageRepository.deleteSession(request.topic)
+                runCatching { crypto.removeKeys(request.topic.value) }.onFailure { logger.error("Remove keys exception: $it") }
+                jsonRpcInteractor.unsubscribe(request.topic,
+                    onFailure = { error -> logger.error("Session delete received on topic: ${request.topic} - unsubscribe error $error") }
+                )
+                logger.log("Session delete received on topic: ${request.topic} - emitting")
+                _events.emit(params.toEngineDO(request.topic))
+            }
         } catch (e: Exception) {
             logger.error("Session delete received failure on topic: ${request.topic} - $e")
             jsonRpcInteractor.respondWithError(request, Uncategorized.GenericError("Cannot delete a session: ${e.message}, topic: ${request.topic}"), irnParams)

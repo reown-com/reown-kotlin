@@ -56,6 +56,7 @@ import com.reown.sample.common.ui.theme.WCSampleAppTheme
 import com.reown.sample.wallet.BuildConfig
 import com.reown.sample.wallet.R
 import com.reown.sample.wallet.domain.ThemeManager
+import com.reown.sample.wallet.domain.WalletKitDelegate
 import com.reown.sample.wallet.domain.account.EthAccountDelegate
 import com.reown.sample.wallet.domain.notify.NotifyDelegate
 //import com.reown.sample.wallet.domain.SolanaAccountDelegate
@@ -191,7 +192,8 @@ class WalletKitActivity : AppCompatActivity() {
 
                         if (nav.currentDestination?.route != Route.Wallets.path &&
                             nav.currentDestination?.route != Route.SessionProposal.path &&
-                            nav.currentDestination?.route != Route.SessionAuthenticate.path
+                            nav.currentDestination?.route != Route.SessionAuthenticate.path &&
+                            !WalletKitDelegate.isShowingRequestFromOtherSession(event.topic)
                         ) {
                             nav.navigate(Route.Wallets.path)
                         }

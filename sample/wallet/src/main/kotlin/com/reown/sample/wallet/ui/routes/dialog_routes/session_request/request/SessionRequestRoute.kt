@@ -26,6 +26,7 @@ import com.reown.sample.common.ui.theme.WCTheme
 import com.reown.sample.wallet.domain.signer.EthSigner
 import com.reown.sample.wallet.domain.signer.Signer.PERSONAL_SIGN
 import com.reown.sample.wallet.domain.WalletKitDelegate.currentId
+import com.reown.sample.wallet.domain.WalletKitDelegate.currentTopic
 import com.reown.sample.wallet.ui.common.AccordionCard
 import com.reown.sample.wallet.ui.common.AppInfoCard
 import com.reown.sample.wallet.ui.common.ChainIcons
@@ -46,6 +47,7 @@ fun SessionRequestRoute(navController: NavHostController, sessionRequestViewMode
     when (sessionRequestUI) {
         is SessionRequestUI.Content -> {
             currentId = sessionRequestUI.requestId
+            currentTopic = sessionRequestUI.topic
             RequestBottomSheet(
                 peerUI = sessionRequestUI.peerUI,
                 intention = "Sign a message for",
