@@ -26,12 +26,12 @@ import com.reown.android.verify.model.VerifyContext
 import com.reown.foundation.common.model.Topic
 import com.reown.foundation.util.Logger
 import com.reown.sign.common.model.vo.clientsync.session.params.SignParams
+import com.reown.sign.engine.SessionRequestQueue
 import com.reown.sign.engine.model.EngineDO
 import com.reown.sign.engine.model.mapper.toEngineDO
 import com.reown.sign.engine.model.mapper.toExpiredProposal
 import com.reown.sign.engine.model.mapper.toExpiredSessionRequest
 import com.reown.sign.engine.model.mapper.toSessionRequest
-import com.reown.sign.engine.sessionRequestEventsQueue
 import com.reown.sign.engine.use_case.calls.ApproveSessionAuthenticateUseCaseInterface
 import com.reown.sign.engine.use_case.calls.ApproveSessionUseCaseInterface
 import com.reown.sign.engine.use_case.calls.DisconnectSessionUseCaseInterface
@@ -147,6 +147,7 @@ internal class SignEngine(
     private val reconcileOrphanSubscriptionsUseCase: ReconcileOrphanSubscriptionsUseCase,
     private val insertEventUseCase: InsertTelemetryEventUseCase,
     private val linkModeJsonRpcInteractor: LinkModeJsonRpcInteractorInterface,
+    private val sessionRequestQueue: SessionRequestQueue,
     private val logger: Logger
 ) : ProposeSessionUseCaseInterface by proposeSessionUseCase,
     SessionAuthenticateUseCaseInterface by authenticateSessionUseCase,
@@ -199,11 +200,14 @@ internal class SignEngine(
             JsonRpcMethod.WC_SESSION_UPDATE
         )
         setupSequenceExpiration()
-        propagatePendingSessionRequestsQueue()
+        restorePendingSessionRequests()
         emitReceivedPendingRequestsWhilePairingOnTheSameURL()
         sessionProposalExpiryWatcher()
         sessionRequestsExpiryWatcher()
     }
+
+    /** To be called when a wallet delegate is collecting [engineEvent], which has no replay: session requests are not delivered before that. */
+    fun onWalletListening() = sessionRequestQueue.onWalletListening()
 
     fun setup() {
         handleLinkModeRequests()
@@ -311,7 +315,7 @@ internal class SignEngine(
 
     private fun collectSignEvents(): Job =
         merge(
-            respondSessionRequestUseCase.events,
+            sessionRequestQueue.events,
             onSessionRequestUseCase.events,
             onSessionDeleteUseCase.events,
             onSessionProposeUse.events,
@@ -377,45 +381,20 @@ internal class SignEngine(
         }
     }
 
-    private fun propagatePendingSessionRequestsQueue() = scope.launch {
-        try {
+    private fun restorePendingSessionRequests() = scope.launch {
+        val pendingRequests = runCatching {
+            val sessionTopics = getSessionsUseCase.getListOfSettledSessions().map { session -> session.topic.value }.toSet()
             getPendingSessionRequests()
-                .map { pendingRequest ->
-                    pendingRequest.toSessionRequest(
-                        metadataStorageRepository.getByTopicAndType(
-                            pendingRequest.topic,
-                            AppMetaDataType.PEER
-                        )
-                    )
+                .filter { request -> request.topic.value in sessionTopics && request.expiry?.isExpired() != true }
+                .map { request ->
+                    val peerMetadata = metadataStorageRepository.getByTopicAndType(request.topic, AppMetaDataType.PEER)
+                    val verifyContext = runCatching { verifyContextStorageRepository.get(request.id) }.onFailure { logger.error(it) }.getOrNull()
+                        ?: VerifyContext(request.id, String.Empty, Validation.UNKNOWN, String.Empty, null)
+                    EngineDO.SessionRequestEvent(request.toSessionRequest(peerMetadata), verifyContext.toEngineDO())
                 }
-                .filter { sessionRequest -> sessionRequest.expiry?.isExpired() == false }
-                .filter { sessionRequest ->
-                    try {
-                        getSessionsUseCase.getListOfSettledSessions().find { session -> session.topic.value == sessionRequest.topic } != null
-                    } catch (e: Exception) {
-                        logger.error(e)
-                        false
-                    }
-                }
-                .onEach { sessionRequest ->
-                    scope.launch {
-                        supervisorScope {
-                            val verifyContext =
-                                verifyContextStorageRepository.get(sessionRequest.request.id) ?: VerifyContext(
-                                    sessionRequest.request.id,
-                                    String.Empty,
-                                    Validation.UNKNOWN,
-                                    String.Empty,
-                                    null
-                                )
-                            val sessionRequestEvent = EngineDO.SessionRequestEvent(sessionRequest, verifyContext.toEngineDO())
-                            sessionRequestEventsQueue.add(sessionRequestEvent)
-                        }
-                    }
-                }
-        } catch (e: Exception) {
-            logger.error(e)
-        }
+        }.onFailure { error -> logger.error(error) }
+
+        sessionRequestQueue.restore(pendingRequests.getOrDefault(emptyList()))
     }
 
     private fun sessionProposalExpiryWatcher() {
@@ -450,15 +429,18 @@ internal class SignEngine(
         repeatableFlow()
             .onEach {
                 try {
-                    getPendingSessionRequests()
+                    val pendingRequests = getPendingSessionRequests()
+                    pendingRequests
                         .onEach { pendingRequest ->
                             pendingRequest.expiry?.let {
                                 if (it.isExpired()) {
                                     deleteRequestByIdUseCase(pendingRequest.id)
                                     _engineEvent.emit(pendingRequest.toExpiredSessionRequest())
+                                    sessionRequestQueue.onExpired(pendingRequest.id)
                                 }
                             }
                         }
+                    sessionRequestQueue.removeExpired(stillStored = pendingRequests.map { it.id }.toSet())
                 } catch (e: Exception) {
                     logger.error(e)
                 }

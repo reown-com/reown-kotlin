@@ -5,6 +5,7 @@ import com.reown.android.internal.common.exception.RequestExpiredException
 import com.reown.android.internal.common.json_rpc.domain.link_mode.LinkModeJsonRpcInteractorInterface
 import com.reown.android.internal.common.model.AppMetaData
 import com.reown.android.internal.common.model.Expiry
+import com.reown.android.internal.common.model.Redirect
 import com.reown.android.internal.common.model.SymmetricKey
 import com.reown.android.internal.common.model.TransportType
 import com.reown.android.internal.common.model.type.RelayJsonRpcInteractorInterface
@@ -38,6 +39,7 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 
@@ -271,5 +273,37 @@ class ApproveSessionAuthenticateUseCaseTest {
         }, onFailure = {
             assert(true)
         })
+    }
+
+    @Test
+    fun `should call onSuccess once when the response is sent over link mode`() = runTest {
+        assertEquals(1 to 0, approveOverLinkMode())
+    }
+
+    @Test
+    fun `should call onFailure once when the response cannot be sent over link mode`() = runTest {
+        every { linkModeJsonRpcInteractor.triggerResponse(any(), any(), any(), any(), any()) } throws IllegalStateException("Cannot open the dapp")
+
+        assertEquals(0 to 1, approveOverLinkMode())
+    }
+
+    /** Returns how many times onSuccess and onFailure were called. */
+    private suspend fun approveOverLinkMode(): Pair<Int, Int> {
+        val requester = Requester("receiverKey", AppMetaData("description", "url", emptyList(), "name", Redirect("dapp://", "https://dapp.com/app", linkMode = true)))
+        val authPayload = PayloadParams("type", listOf("eip155:1"), "domain", "aud", "1", "nonce", "iat", null, null, null, null, null)
+        every { getPendingSessionAuthenticateRequest(1) } returns Request(
+            id = 1, topic = Topic("topic"), method = "method", chainId = "eip155:1",
+            params = SignParams.SessionAuthenticateParams(requester, authPayload, fiveMinutesInSeconds), transportType = TransportType.LINK_MODE
+        )
+        every { crypto.generateAndStoreX25519KeyPair() } returns PublicKey("self")
+        every { crypto.generateSymmetricKeyFromKeyAgreement(any(), any()) } returns SymmetricKey("symmetricKey")
+        every { crypto.getTopicFromKey(any()) } returns Topic("sessionTopic")
+        every { cacaoVerifier.verify(any()) } returns true
+        var successes = 0
+        var failures = 0
+
+        useCase.approveSessionAuthenticate(1, listOf(Cacao(CacaoType.CAIP222.toHeader(), payload, mockk())), onSuccess = { successes++ }, onFailure = { failures++ })
+
+        return successes to failures
     }
 }

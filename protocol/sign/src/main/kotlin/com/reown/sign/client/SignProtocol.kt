@@ -21,6 +21,7 @@ import com.reown.sign.engine.domain.SignEngine
 import com.reown.sign.engine.model.EngineDO
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.koin.core.KoinApplication
@@ -63,7 +64,7 @@ class SignProtocol(private val koinApp: KoinApplication = wcKoinApp) : SignInter
 
         wcKoinApp.modules(module { single(named(AndroidCommonDITags.ENABLE_AUTHENTICATE)) { delegate.onSessionAuthenticate != null } })
         handleConnectionState { connectionState -> delegate.onConnectionStateChange(connectionState) }
-        signEngine.engineEvent.onEach { event ->
+        signEngine.engineEvent.onSubscription { signEngine.onWalletListening() }.onEach { event ->
             when (event) {
                 is EngineDO.SessionProposalEvent -> delegate.onSessionProposal(event.proposal.toClientSessionProposal(), event.context.toCore())
                 is EngineDO.SessionAuthenticateEvent -> delegate.onSessionAuthenticate?.invoke(

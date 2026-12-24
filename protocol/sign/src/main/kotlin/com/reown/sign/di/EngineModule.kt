@@ -123,6 +123,7 @@ internal fun engineModule() = module {
             reconcileOrphanSubscriptionsUseCase = get(),
             insertEventUseCase = get(),
             linkModeJsonRpcInteractor = get(),
+            sessionRequestQueue = get(),
             logger = get(named(AndroidCommonDITags.LOGGER))
         )
     }

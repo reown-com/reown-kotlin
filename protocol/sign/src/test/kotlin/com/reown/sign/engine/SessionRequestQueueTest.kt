@@ -1,78 +1,198 @@
 package com.reown.sign.engine
 
-import kotlinx.coroutines.delay
+import com.reown.android.internal.common.model.Expiry
+import com.reown.android.internal.common.model.TransportType
+import com.reown.android.internal.common.model.Validation
+import com.reown.sign.engine.model.EngineDO
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertThrows
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.util.LinkedList
-import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.Collections
 
 class SessionRequestQueueTest {
+    private val queue = SessionRequestQueue()
+    private val delivered: MutableList<EngineDO.SessionRequestEvent> = Collections.synchronizedList(mutableListOf())
+    private val deliveredIds get() = delivered.map { it.request.request.id }
 
-    @Test
-    fun testLinkedListAccessFromMultipleCoroutines() {
-        assertThrows(ConcurrentModificationException::class.java) {
-            runTest {
-                val linkedList = LinkedList<Int>()
+    private fun event(id: Long, topic: String = "topic", expiry: Long? = null, validation: Validation = Validation.VALID) = EngineDO.SessionRequestEvent(
+        EngineDO.SessionRequest(topic, CHAIN, null, EngineDO.SessionRequest.JSONRPCRequest(id, "personal_sign", "[]"), expiry?.let { Expiry(it) }, TransportType.RELAY),
+        EngineDO.VerifyContext(id, "", validation, "", null)
+    )
 
-                // Add initial elements to the list
-                repeat(100) { linkedList.add(it) }
+    private fun TestScope.collect() {
+        queue.events.onEach { delivered += it }.launchIn(CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)))
+    }
 
-                // Launch coroutines for concurrent modification and iteration
-                launch {
-                    repeat(100) {
-                        linkedList.add(it)
-                        delay(10) // Adding a small delay
-                    }
-                }
-
-                launch {
-                    linkedList.forEach {
-                        println(it)
-                        delay(5) // Adding a small delay
-                    }
-                }
-
-                // Wait for coroutines to finish
-                delay(1000)
-            }
-        }
+    private fun TestScope.start() {
+        queue.restore(emptyList())
+        queue.onWalletListening()
+        collect()
     }
 
     @Test
-    fun testConcurrentAccess() = runTest {
-        val concurrentQueue = ConcurrentLinkedQueue<Int>()
+    fun `should deliver one request at a time in arrival order`() = runTest {
+        start()
+        queue.add(event(3)); queue.add(event(1)); queue.add(event(2))
+        assertEquals(listOf(3L), deliveredIds)
 
-        // Add initial elements to the queue
-        repeat(100) { concurrentQueue.add(it) }
+        queue.onAnswered(3)
+        assertEquals(listOf(3L, 1L), deliveredIds)
 
-        var exceptionThrown = false
+        queue.onAnswered(1)
+        assertEquals(listOf(3L, 1L, 2L), deliveredIds)
+    }
 
-        try {
-            // Launch coroutines for concurrent modification and iteration
-            launch {
-                repeat(100) {
-                    concurrentQueue.add(it)
-                    delay(10) // Adding a small delay
-                }
-            }
+    @Test
+    fun `should ignore a request that is waiting, delivered or finished`() = runTest {
+        start()
+        repeat(2) { queue.add(event(1)) }
+        repeat(2) { queue.add(event(2)) }
+        queue.onAnswered(1)
+        queue.add(event(1))
+        queue.onAnswered(2)
+        queue.add(event(2))
 
-            launch {
-                concurrentQueue.forEach {
-                    println(it) // mimics some processing
-                    delay(5) // Adding a small delay
-                }
-            }
+        assertEquals(listOf(1L, 2L), deliveredIds)
+    }
 
-            // Wait for coroutines to finish
-            delay(1000)
-        } catch (e: ConcurrentModificationException) {
-            exceptionThrown = true
+    @Test
+    fun `should wait for both the restored requests and the wallet`() = runTest {
+        collect()
+        queue.add(event(1))
+        assertEquals(emptyList<Long>(), deliveredIds)
+
+        queue.onWalletListening()
+        assertEquals(emptyList<Long>(), deliveredIds)
+
+        queue.restore(emptyList())
+        assertEquals(listOf(1L), deliveredIds)
+    }
+
+    @Test
+    fun `should not deliver again when another wallet delegate starts listening`() = runTest {
+        start()
+        queue.add(event(1))
+        queue.onWalletListening()
+
+        assertEquals(listOf(1L), deliveredIds)
+    }
+
+    @Test
+    fun `should put restored requests before the ones that arrived during the restore`() = runTest {
+        collect()
+        queue.onWalletListening()
+        queue.add(event(9)); queue.add(event(2))
+        queue.restore(listOf(event(1), event(2, validation = Validation.UNKNOWN)))
+        listOf(1L, 2L, 9L).forEach { queue.onAnswered(it) }
+
+        assertEquals(listOf(1L, 2L, 9L), deliveredIds)
+        assertEquals("context of the request that is both stored and arrived", Validation.VALID, delivered[1].context.validation)
+    }
+
+    @Test
+    fun `should not restore requests finished during the restore`() = runTest {
+        collect()
+        queue.onWalletListening()
+        queue.onAnswered(1)
+        queue.onSessionDeleted("deleted")
+        queue.restore(listOf(event(1), event(2, topic = "deleted"), event(3)))
+
+        assertEquals(listOf(3L), deliveredIds)
+    }
+
+    @Test
+    fun `should skip a waiting request while the wallet is answering it`() = runTest {
+        start()
+        queue.add(event(1)); queue.add(event(2)); queue.add(event(3))
+        queue.onAnswering(2)
+        queue.onAnswered(1)
+
+        assertEquals(listOf(1L, 3L), deliveredIds)
+    }
+
+    @Test
+    fun `should keep the current request when its answer fails`() = runTest {
+        start()
+        queue.add(event(1)); queue.add(event(2))
+        queue.onAnswering(1)
+        queue.onAnswerFailed(1)
+        assertEquals(listOf(1L), deliveredIds)
+
+        queue.onAnswering(1)
+        queue.onAnswered(1)
+        assertEquals(listOf(1L, 2L), deliveredIds)
+    }
+
+    @Test
+    fun `should not deliver a request while one of two answers is in flight`() = runTest {
+        start()
+        queue.add(event(1)); queue.add(event(2))
+        repeat(2) { queue.onAnswering(2) }
+        queue.onAnswerFailed(2)
+        queue.onAnswered(1)
+
+        assertEquals(listOf(1L), deliveredIds)
+    }
+
+    @Test
+    fun `should remove expired requests that are no longer stored`() = runTest {
+        start()
+        queue.add(event(1)); queue.add(event(2, expiry = nowSec() - 10)); queue.add(event(3))
+        queue.onAnswered(1)
+        assertEquals("expired request is skipped", listOf(1L, 3L), deliveredIds)
+
+        queue.removeExpired(stillStored = emptySet())
+        queue.onAnswered(3)
+        assertEquals(listOf(1L, 3L), deliveredIds)
+    }
+
+    @Test
+    fun `should reject a request that arrives after its session was deleted`() = runTest {
+        start()
+        queue.onSessionDeleted("deleted")
+        queue.add(event(1, topic = "deleted")); queue.add(event(2))
+
+        assertEquals(listOf(2L), deliveredIds)
+    }
+
+    @Test
+    fun `should deliver nothing while delivery is on hold`() = runTest {
+        start()
+        queue.add(event(1)); queue.add(event(2))
+        queue.holdDelivery {
+            queue.onAnswered(1)
+            assertEquals(listOf(1L), deliveredIds)
         }
 
-        // Check if no exception was thrown
-        assertFalse("ConcurrentModificationException was thrown unexpectedly", exceptionThrown)
+        assertEquals(listOf(1L, 2L), deliveredIds)
+    }
+
+    @Test
+    fun `should deliver each request once when used from many threads`() = runBlocking {
+        val ids = 1L..2_000L
+        withTimeout(30_000) {
+            val wallet = launch(Dispatchers.IO) {
+                queue.events.take(ids.count()).collect { event ->
+                    delivered += event
+                    launch { queue.onAnswering(event.request.request.id); queue.onAnswered(event.request.request.id) }
+                }
+            }
+            ids.chunked(100).forEach { chunk -> launch(Dispatchers.IO) { chunk.forEach { id -> repeat(2) { queue.add(event(id)) } } } }
+            launch(Dispatchers.IO) { queue.restore(emptyList()) }
+            launch(Dispatchers.IO) { queue.onWalletListening() }
+            wallet.join()
+        }
+
+        assertEquals(ids.toList(), deliveredIds.sorted())
     }
 }
