@@ -79,7 +79,6 @@ internal fun engineModule() = module {
             proposalStorageRepository = get(),
             authenticateSessionUseCase = get(),
             sessionStorageRepository = get(),
-            metadataStorageRepository = get(),
             approveSessionUseCase = get(),
             disconnectSessionUseCase = get(),
             emitEventUseCase = get(),

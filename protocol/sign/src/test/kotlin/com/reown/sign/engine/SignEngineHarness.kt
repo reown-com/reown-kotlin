@@ -162,7 +162,7 @@ internal class SignEngineHarness(defaultRequestExpiryInSeconds: Long = 300) {
         relay, mockk(relaxed = true), mockk(relaxed = true), getPending,
         mockk(relaxed = true) { coEvery { getPendingAuthenticateRequests() } returns emptyList() },
         deleteRequestById, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true) { every { getAndRemove(any()) } returns null },
-        proposals, sessions, metadata, pairingController, verifyContexts,
+        proposals, sessions, pairingController, verifyContexts,
         mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
         mockk(relaxed = true), mockk(relaxed = true),
         mockk(relaxed = true) { every { errors } returns MutableSharedFlow(); every { requestEvents } returns MutableSharedFlow() },
@@ -184,18 +184,20 @@ internal class SignEngineHarness(defaultRequestExpiryInSeconds: Long = 300) {
         mockk(relaxed = true), mockk(relaxed = true), linkMode, requestQueue, mockk(relaxed = true)
     )
 
-    fun addSession(topic: String, acknowledged: Boolean = true, transport: TransportType = TransportType.RELAY) = sessions.insertSession(
+    fun addSession(topic: String, acknowledged: Boolean = true, transport: TransportType = TransportType.RELAY, controller: String? = "self") = sessions.insertSession(
         SessionVO(
             topic = Topic(topic), expiry = Expiry(nowSec() + 86_400), relayProtocol = "irn", relayData = null,
-            controllerKey = PublicKey("self"), selfPublicKey = PublicKey("self"), peerPublicKey = PublicKey("peer"),
+            controllerKey = controller?.let { PublicKey(it) }, selfPublicKey = PublicKey("self"), peerPublicKey = PublicKey("peer"),
             sessionNamespaces = mapOf("eip155" to Namespace.Session(listOf(CHAIN), listOf("$CHAIN:0xabc"), listOf("personal_sign"), listOf("chainChanged"))),
             requiredNamespaces = emptyMap(), optionalNamespaces = emptyMap(), isAcknowledged = acknowledged, pairingTopic = "pairing", transportType = transport
         ), topic.hashCode().toLong()
     )
 
-    fun store(id: Long, topic: String, expiry: Long? = nowSec() + 300): SignParams.SessionRequestParams {
-        val params = SignParams.SessionRequestParams(SessionRequestVO("personal_sign", "[]", expiry), CHAIN)
-        pending[id] = Request(id, Topic(topic), "wc_sessionRequest", CHAIN, params, expiry?.let { Expiry(it) }, TransportType.RELAY)
+    fun store(
+        id: Long, topic: String, expiry: Long? = nowSec() + 300, method: String = "personal_sign", chainId: String = CHAIN
+    ): SignParams.SessionRequestParams {
+        val params = SignParams.SessionRequestParams(SessionRequestVO(method, "[]", expiry), chainId)
+        pending[id] = Request(id, Topic(topic), method, chainId, params, expiry?.let { Expiry(it) }, TransportType.RELAY)
         return params
     }
 

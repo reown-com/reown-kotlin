@@ -180,7 +180,8 @@ class WalletKitActivity : AppCompatActivity() {
                         }
                     }
 
-                    is SignEvent.ExpiredRequest -> navigateWhenReady { nav ->
+                    // A request that is waiting can also expire, and must not close the one on screen.
+                    is SignEvent.ExpiredRequest -> if (event.id == WalletKitDelegate.currentId) navigateWhenReady { nav ->
                         if (nav.currentDestination?.route != Route.Wallets.path) {
                             nav.popBackStack(route = Route.Wallets.path, inclusive = false)
                         }

@@ -4,14 +4,12 @@ package com.reown.sign.engine.domain
 
 import com.reown.android.internal.common.crypto.kmr.KeyManagementRepository
 import com.reown.android.internal.common.json_rpc.domain.link_mode.LinkModeJsonRpcInteractorInterface
-import com.reown.android.internal.common.model.AppMetaDataType
 import com.reown.android.internal.common.model.SDKError
 import com.reown.android.internal.common.model.TransportType
 import com.reown.android.internal.common.model.Validation
 import com.reown.android.internal.common.model.type.EngineEvent
 import com.reown.android.internal.common.model.type.RelayJsonRpcInteractorInterface
 import com.reown.android.internal.common.scope
-import com.reown.android.internal.common.storage.metadata.MetadataStorageRepositoryInterface
 import com.reown.android.internal.common.storage.verify.VerifyContextStorageRepository
 import com.reown.android.internal.utils.CoreValidator.isExpired
 import com.reown.android.pairing.handler.PairingControllerInterface
@@ -27,6 +25,9 @@ import com.reown.foundation.common.model.Topic
 import com.reown.foundation.util.Logger
 import com.reown.sign.common.model.vo.clientsync.session.params.SignParams
 import com.reown.sign.engine.SessionRequestQueue
+import com.reown.sign.common.model.Request
+import com.reown.sign.common.model.vo.sequence.SessionVO
+import com.reown.sign.common.validator.SignValidator
 import com.reown.sign.engine.model.EngineDO
 import com.reown.sign.engine.model.mapper.toEngineDO
 import com.reown.sign.engine.model.mapper.toExpiredProposal
@@ -106,7 +107,6 @@ internal class SignEngine(
     private val pendingSessionTopicRepository: PendingSessionTopicRepository,
     private val proposalStorageRepository: ProposalStorageRepository,
     private val sessionStorageRepository: SessionStorageRepository,
-    private val metadataStorageRepository: MetadataStorageRepositoryInterface,
     private val pairingController: PairingControllerInterface,
     private val verifyContextStorageRepository: VerifyContextStorageRepository,
     private val proposeSessionUseCase: ProposeSessionUseCaseInterface,
@@ -383,11 +383,13 @@ internal class SignEngine(
 
     private fun restorePendingSessionRequests() = scope.launch {
         val pendingRequests = runCatching {
-            val sessionTopics = getSessionsUseCase.getListOfSettledSessions().map { session -> session.topic.value }.toSet()
+            val settledSessions = getSessionsUseCase.getListOfSettledSessions().associateBy { session -> session.topic }
+            val storedSessions = sessionStorageRepository.getListOfSessionVOsWithoutMetadata().associateBy { session -> session.topic }
             getPendingSessionRequests()
-                .filter { request -> request.topic.value in sessionTopics && request.expiry?.isExpired() != true }
-                .map { request ->
-                    val peerMetadata = metadataStorageRepository.getByTopicAndType(request.topic, AppMetaDataType.PEER)
+                .filter { request -> request.expiry?.isExpired() != true && storedSessions[request.topic]?.let { request.isForWallet(it) } == true }
+                .mapNotNull { request ->
+                    // The requests of a session share its metadata, so it is loaded once per session.
+                    val peerMetadata = (settledSessions[request.topic] ?: return@mapNotNull null).peerAppMetaData
                     val verifyContext = runCatching { verifyContextStorageRepository.get(request.id) }.onFailure { logger.error(it) }.getOrNull()
                         ?: VerifyContext(request.id, String.Empty, Validation.UNKNOWN, String.Empty, null)
                     EngineDO.SessionRequestEvent(request.toSessionRequest(peerMetadata), verifyContext.toEngineDO())
@@ -395,6 +397,17 @@ internal class SignEngine(
         }.onFailure { error -> logger.error(error) }
 
         sessionRequestQueue.restore(pendingRequests.getOrDefault(emptyList()))
+    }
+
+    /**
+     * The history also stores the requests that this client sent as a dapp, and the ones that it rejected when they arrived but could not answer.
+     * None of them must reach the wallet.
+     */
+    private fun Request<String>.isForWallet(session: SessionVO): Boolean {
+        if (session.isPeerController) return false
+        SignValidator.validateSessionRequest(EngineDO.Request(topic.value, method, params, chainId.orEmpty())) { return false }
+        SignValidator.validateChainIdWithMethodAuthorisation(chainId.orEmpty(), method, session.sessionNamespaces) { return false }
+        return true
     }
 
     private fun sessionProposalExpiryWatcher() {

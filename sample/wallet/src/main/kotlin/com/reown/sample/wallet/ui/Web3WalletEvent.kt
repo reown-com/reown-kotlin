@@ -9,7 +9,7 @@ interface SignEvent : Web3WalletEvent {
     object SessionAuthenticate : SignEvent
     data class SessionRequest(val arrayOfArgs: ArrayList<String?>, val numOfArgs: Int) : SignEvent
     data class Fulfilment(val isError: Boolean) : SignEvent
-    object ExpiredRequest : SignEvent
+    data class ExpiredRequest(val id: Long) : SignEvent
     data class Disconnect(val topic: String?) : SignEvent
     data class ConnectionState(val isAvailable: Boolean) : SignEvent
 }

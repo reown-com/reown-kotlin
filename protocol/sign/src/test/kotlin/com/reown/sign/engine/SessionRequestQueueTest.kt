@@ -134,6 +134,31 @@ class SessionRequestQueueTest {
     }
 
     @Test
+    fun `should not deliver the current request again while the wallet retries its answer`() = runTest {
+        start()
+        queue.add(event(1))
+        queue.onAnswering(1)
+        queue.onAnswerFailed(1)
+        queue.onAnswering(1)
+        queue.add(event(2))
+        assertEquals(listOf(1L), deliveredIds)
+
+        queue.onAnswered(1)
+        assertEquals(listOf(1L, 2L), deliveredIds)
+    }
+
+    @Test
+    fun `should not deliver the current request again when a known request arrives twice`() = runTest {
+        start()
+        queue.add(event(1)); queue.add(event(2))
+        queue.onAnswering(1)
+        queue.onAnswerFailed(1)
+        queue.add(event(1)); queue.add(event(2))
+
+        assertEquals(listOf(1L), deliveredIds)
+    }
+
+    @Test
     fun `should not deliver a request while one of two answers is in flight`() = runTest {
         start()
         queue.add(event(1)); queue.add(event(2))

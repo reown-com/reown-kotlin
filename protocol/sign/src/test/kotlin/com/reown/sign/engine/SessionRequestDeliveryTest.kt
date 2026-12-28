@@ -138,6 +138,66 @@ class SessionRequestDeliveryTest {
     }
 
     @Test
+    fun `should not deliver stored requests that the session does not allow`() = runTest {
+        harness.addSession("s1")
+        harness.store(1, "s1", chainId = "eip155:999")
+        harness.store(2, "s1", method = "eth_sendTransaction")
+        harness.store(3, "s1", chainId = "")
+        harness.store(4, "s1")
+        start()
+
+        assertEquals(listOf(4L), wallet.requestIds)
+    }
+
+    @Test
+    fun `should not deliver stored requests that this client sent as a dapp`() = runTest {
+        harness.addSession("dapp", controller = "peer"); harness.addSession("wallet"); harness.addSession("legacy", controller = null)
+        harness.store(1, "dapp"); harness.store(2, "wallet"); harness.store(3, "legacy")
+        start()
+        harness.respondTo(2, "wallet"); runCurrent()
+
+        assertEquals(listOf(2L, 3L), wallet.requestIds)
+    }
+
+    @Test
+    fun `should load the metadata once per session when restoring its requests`() = runTest {
+        harness.addSession("s1")
+        (1L..50L).forEach { harness.store(it, "s1") }
+        start()
+
+        assertEquals(listOf(1L), wallet.requestIds)
+        verify(exactly = 1) { harness.metadata.getByTopicAndType(Topic("s1"), any()) }
+    }
+
+    @Test
+    fun `should deliver the current request again when its answer failed and another one arrives`() = runTest {
+        harness.addSession("s1"); harness.addSession("s2"); start()
+        harness.arrive(1, "s1"); runCurrent()
+        harness.publishError = IllegalStateException("No connection")
+        harness.respondTo(1, "s1"); runCurrent()
+        assertEquals(listOf(1L), wallet.requestIds)
+
+        harness.publishError = null
+        harness.arrive(2, "s2"); harness.arrive(3, "s2"); runCurrent()
+        assertEquals(listOf(1L, 1L), wallet.requestIds)
+
+        harness.respondTo(1, "s1"); runCurrent()
+        assertEquals(listOf(1L, 1L, 2L), wallet.requestIds)
+    }
+
+    @Test
+    fun `should not deliver a waiting request while the wallet is answering it`() = runTest {
+        harness.holdAcks = true
+        harness.addSession("s1"); start()
+        harness.arrive(1, "s1"); harness.arrive(2, "s1"); runCurrent()
+        harness.respondTo(2, "s1")
+        harness.respondTo(1, "s1")
+        harness.heldAcks[1].invoke(); runCurrent()
+
+        assertEquals(listOf(1L), wallet.requestIds)
+    }
+
+    @Test
     fun `should wait for a wallet delegate and not count a dapp delegate`() = runTest {
         harness.addSession("s1"); harness.store(1, "s1"); startEngine()
         protocol.setDappDelegate(mockk(relaxed = true))
