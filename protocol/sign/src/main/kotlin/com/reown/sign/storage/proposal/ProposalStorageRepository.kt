@@ -7,6 +7,7 @@ import app.cash.sqldelight.async.coroutines.awaitAsList
 import com.reown.android.internal.common.model.Expiry
 import com.reown.android.internal.common.model.Namespace
 import com.reown.android.internal.common.scope
+import com.reown.android.internal.utils.currentTimeInSeconds
 import com.reown.foundation.common.model.Topic
 import com.reown.sign.common.model.vo.clientsync.common.PayloadParams
 import com.reown.sign.common.model.vo.clientsync.common.ProposalRequests
@@ -28,7 +29,7 @@ class ProposalStorageRepository(
 
     @JvmSynthetic
     @Throws(SQLiteException::class)
-    internal fun insertProposal(proposal: ProposalVO) = with(proposal) {
+    internal fun insertProposal(proposal: ProposalVO) = with(proposal.limited()) {
         val requestsJson: List<String> = proposal.requests?.authentication?.map {
             val fixed = normalizePayload(it)
             moshi.adapter(PayloadParams::class.java).toJson(fixed)
@@ -71,6 +72,17 @@ class ProposalStorageRepository(
     internal suspend fun getProposals(): List<ProposalVO> {
         return proposalDaoQueries.getListOfProposalDaos(this::mapProposalDaoToProposalVO).awaitAsList()
     }
+
+    /** Reads only what is needed to remove the proposals, not their content. */
+    @JvmSynthetic
+    @Throws(SQLiteException::class)
+    internal suspend fun getExpiredProposals(): List<ExpiredProposal> {
+        return proposalDaoQueries.getExpiredProposals(currentTimeInSeconds) { requestId, pairingTopic, proposerKey ->
+            ExpiredProposal(requestId, Topic(pairingTopic), proposerKey)
+        }.awaitAsList()
+    }
+
+    internal data class ExpiredProposal(val requestId: Long, val pairingTopic: Topic, val proposerPublicKey: String)
 
     @JvmSynthetic
     internal fun deleteProposal(key: String) {

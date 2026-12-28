@@ -1,0 +1,17 @@
+-- migration from 14.db to 15.db
+
+-- Applies the metadata size limits to the rows stored by previous versions.
+-- Keep the limits in sync with ProposalLimits.kt.
+-- The size is measured in bytes, because length() of a text stops at the first NUL character.
+UPDATE ProposalDao
+SET name = substr(name, 1, 1024),
+    description = substr(description, 1, 4096),
+    url = CASE WHEN length(CAST(url AS BLOB)) > 2048 THEN '' ELSE url END,
+    icons = CASE WHEN length(CAST(icons AS BLOB)) > 65536 OR length(CAST(icons AS BLOB)) - length(CAST(replace(icons, ',', '') AS BLOB)) >= 20 THEN '' ELSE icons END,
+    redirect = CASE WHEN length(CAST(redirect AS BLOB)) > 2048 THEN '' ELSE redirect END
+WHERE length(CAST(name AS BLOB)) > 1024
+    OR length(CAST(description AS BLOB)) > 4096
+    OR length(CAST(url AS BLOB)) > 2048
+    OR length(CAST(icons AS BLOB)) > 65536
+    OR length(CAST(icons AS BLOB)) - length(CAST(replace(icons, ',', '') AS BLOB)) >= 20
+    OR length(CAST(redirect AS BLOB)) > 2048;
