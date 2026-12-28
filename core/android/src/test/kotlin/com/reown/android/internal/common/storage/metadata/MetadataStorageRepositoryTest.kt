@@ -68,7 +68,7 @@ class MetadataStorageRepositoryTest {
     fun `a huge number of empty icons is limited on insert`() {
         repository.insertOrAbortMetadata(topic, metadata.copy(icons = List(1_000_000) { "" }), AppMetaDataType.PEER)
 
-        assertTrue(stored()!!.icons.size <= MetadataLimits.ICONS + 1)
+        assertTrue(stored()!!.icons.size <= MetadataLimits.ICONS_COUNT)
     }
 
     @Test
@@ -76,6 +76,16 @@ class MetadataStorageRepositoryTest {
         repository.insertOrAbortMetadata(topic, metadata.copy(icons = listOf(",".repeat(1_000_000))), AppMetaDataType.PEER)
 
         assertEquals(emptyList<String>(), stored()?.icons)
+    }
+
+    @Test
+    fun `many short icons are limited and a data URI is kept`() {
+        val dataUri = "data:image/png;base64," + "x".repeat(20_000)
+        repository.insertOrAbortMetadata(topic, metadata.copy(icons = listOf(dataUri) + List(30_000) { "i" }), AppMetaDataType.PEER)
+
+        val icons = stored()!!.icons
+        assertEquals(MetadataLimits.ICONS_COUNT, icons.size)
+        assertEquals(dataUri, icons.take(2).joinToString(","))
     }
 
     @Test
@@ -103,6 +113,8 @@ class MetadataStorageRepositoryTest {
             database.pairingQueries.insertOrAbortPairing(topic, 1, "irn", null, "uri", "", true, true)
         }
         insertRaw("bad", huge, huge, huge, ",".repeat(1_000_000), huge)
+        insertRaw("nul", "\u0000$huge", "\u0000$huge", "\u0000$huge", "\u0000$huge", "\u0000$huge")
+        insertRaw("many", "Dapp", "A dapp", "https://dapp.com", List(30_000) { "i" }.joinToString(","), "dapp://")
         insertRaw("good", "Dapp", "A dapp", "https://dapp.com", "https://dapp.com/icon.png", "dapp://")
 
         AndroidCoreDatabase.Schema.migrate(driver, AndroidCoreDatabase.Schema.version - 1, AndroidCoreDatabase.Schema.version)
@@ -115,10 +127,14 @@ class MetadataStorageRepositoryTest {
         assertNull(bad.redirect?.native)
         assertNull(bad.redirect?.universal)
 
+        val nul = repository.getByTopicAndType(Topic("nul"), AppMetaDataType.PEER)!!
+        assertEquals(AppMetaData("", "", emptyList(), "", Redirect(null, null, true)), nul)
+        assertEquals(emptyList<String>(), repository.getByTopicAndType(Topic("many"), AppMetaDataType.PEER)!!.icons)
+
         val good = AppMetaData("A dapp", "https://dapp.com", listOf("https://dapp.com/icon.png"), "Dapp", Redirect("dapp://", "dapp://", true))
         assertEquals(good, repository.getByTopicAndType(Topic("good"), AppMetaDataType.PEER))
 
         val icons = pairings.getListOfPairings().associate { it.topic.value to it.peerAppMetaData?.icons }
-        assertEquals(mapOf("bad" to emptyList(), "good" to listOf("https://dapp.com/icon.png")), icons)
+        assertEquals(mapOf("bad" to emptyList(), "nul" to emptyList(), "many" to emptyList(), "good" to listOf("https://dapp.com/icon.png")), icons)
     }
 }

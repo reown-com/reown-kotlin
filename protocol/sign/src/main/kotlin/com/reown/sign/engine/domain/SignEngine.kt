@@ -409,22 +409,18 @@ internal class SignEngine(
             .onEach {
                 try {
                     proposalStorageRepository
-                        .getProposals()
+                        .getExpiredProposals()
                         .onEach { proposal ->
-                            proposal.expiry?.let {
-                                if (it.isExpired()) {
-                                    val pendingSessionTopic = pendingSessionTopicRepository.getAndRemove(proposal.proposerPublicKey)
-                                    if (pendingSessionTopic != null) {
-                                        runCatching { crypto.removeKeys(pendingSessionTopic) }.onFailure { logger.error(it) }
-                                        jsonRpcInteractor.unsubscribe(Topic(pendingSessionTopic),
-                                            onFailure = { logger.error("Failed to unsubscribe pending session topic: $it") }
-                                        )
-                                    }
-                                    proposalStorageRepository.deleteProposal(proposal.proposerPublicKey)
-                                    deleteRequestByIdUseCase(proposal.requestId)
-                                    _engineEvent.emit(proposal.toExpiredProposal())
-                                }
+                            val pendingSessionTopic = pendingSessionTopicRepository.getAndRemove(proposal.proposerPublicKey)
+                            if (pendingSessionTopic != null) {
+                                runCatching { crypto.removeKeys(pendingSessionTopic) }.onFailure { logger.error(it) }
+                                jsonRpcInteractor.unsubscribe(Topic(pendingSessionTopic),
+                                    onFailure = { logger.error("Failed to unsubscribe pending session topic: $it") }
+                                )
                             }
+                            proposalStorageRepository.deleteProposal(proposal.proposerPublicKey)
+                            deleteRequestByIdUseCase(proposal.requestId)
+                            _engineEvent.emit(EngineDO.ExpiredProposal(proposal.pairingTopic.value, proposal.proposerPublicKey))
                         }
                 } catch (e: Exception) {
                     logger.error(e)

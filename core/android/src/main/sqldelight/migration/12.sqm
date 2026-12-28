@@ -2,16 +2,18 @@
 
 -- Applies the metadata size limits to the rows stored by previous versions.
 -- Keep the limits in sync with MetadataLimits.kt.
+-- The size is measured in bytes, because length() of a text stops at the first NUL character.
 UPDATE MetaData
 SET name = substr(name, 1, 1024),
     description = substr(description, 1, 4096),
-    url = CASE WHEN length(url) > 2048 THEN '' ELSE url END,
-    icons = CASE WHEN length(icons) > 65536 THEN '' ELSE icons END,
-    native = CASE WHEN length(native) > 2048 THEN NULL ELSE native END,
-    app_link = CASE WHEN length(app_link) > 2048 THEN NULL ELSE app_link END
-WHERE length(name) > 1024
-    OR length(description) > 4096
-    OR length(url) > 2048
-    OR length(icons) > 65536
-    OR length(native) > 2048
-    OR length(app_link) > 2048;
+    url = CASE WHEN length(CAST(url AS BLOB)) > 2048 THEN '' ELSE url END,
+    icons = CASE WHEN length(CAST(icons AS BLOB)) > 65536 OR length(CAST(icons AS BLOB)) - length(CAST(replace(icons, ',', '') AS BLOB)) >= 20 THEN '' ELSE icons END,
+    native = CASE WHEN length(CAST(native AS BLOB)) > 2048 THEN NULL ELSE native END,
+    app_link = CASE WHEN length(CAST(app_link AS BLOB)) > 2048 THEN NULL ELSE app_link END
+WHERE length(CAST(name AS BLOB)) > 1024
+    OR length(CAST(description AS BLOB)) > 4096
+    OR length(CAST(url AS BLOB)) > 2048
+    OR length(CAST(icons AS BLOB)) > 65536
+    OR length(CAST(icons AS BLOB)) - length(CAST(replace(icons, ',', '') AS BLOB)) >= 20
+    OR length(CAST(native AS BLOB)) > 2048
+    OR length(CAST(app_link AS BLOB)) > 2048;

@@ -32,6 +32,11 @@ getListOfProposalDaos:
 SELECT pd.request_id, pd.pairingTopic, pd.name, pd.description, pd.url, pd.icons, pd.relay_protocol, pd.relay_data, pd.proposer_key, pd.properties, pd.redirect, pd.expiry, pd.scoped_properties, pd.authentication
 FROM ProposalDao pd;
 
+getExpiredProposals:
+SELECT pd.request_id, pd.pairingTopic, pd.proposer_key
+FROM ProposalDao pd
+WHERE pd.expiry < ?;
+
 deleteProposal:
 DELETE FROM ProposalDao
 WHERE proposer_key = ?;

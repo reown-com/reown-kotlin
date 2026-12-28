@@ -52,7 +52,7 @@ class SignEnginePendingRequestsTest {
 
     private fun startEngine() {
         val pairing: PairingControllerInterface = mockk(relaxed = true) { every { storedPairingFlow } returns MutableSharedFlow() }
-        val proposals: ProposalStorageRepository = mockk(relaxed = true) { coEvery { getProposals() } returns emptyList() }
+        val proposals: ProposalStorageRepository = mockk(relaxed = true) { coEvery { getExpiredProposals() } returns emptyList() }
         val verifyContexts: VerifyContextStorageRepository = mockk(relaxed = true)
         coEvery { verifyContexts.get(any()) } returns null
         SignEngine(
