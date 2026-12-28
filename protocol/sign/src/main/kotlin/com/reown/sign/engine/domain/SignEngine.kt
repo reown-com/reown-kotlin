@@ -4,14 +4,12 @@ package com.reown.sign.engine.domain
 
 import com.reown.android.internal.common.crypto.kmr.KeyManagementRepository
 import com.reown.android.internal.common.json_rpc.domain.link_mode.LinkModeJsonRpcInteractorInterface
-import com.reown.android.internal.common.model.AppMetaDataType
 import com.reown.android.internal.common.model.SDKError
 import com.reown.android.internal.common.model.TransportType
 import com.reown.android.internal.common.model.Validation
 import com.reown.android.internal.common.model.type.EngineEvent
 import com.reown.android.internal.common.model.type.RelayJsonRpcInteractorInterface
 import com.reown.android.internal.common.scope
-import com.reown.android.internal.common.storage.metadata.MetadataStorageRepositoryInterface
 import com.reown.android.internal.common.storage.verify.VerifyContextStorageRepository
 import com.reown.android.internal.utils.CoreValidator.isExpired
 import com.reown.android.pairing.handler.PairingControllerInterface
@@ -106,7 +104,6 @@ internal class SignEngine(
     private val pendingSessionTopicRepository: PendingSessionTopicRepository,
     private val proposalStorageRepository: ProposalStorageRepository,
     private val sessionStorageRepository: SessionStorageRepository,
-    private val metadataStorageRepository: MetadataStorageRepositoryInterface,
     private val pairingController: PairingControllerInterface,
     private val verifyContextStorageRepository: VerifyContextStorageRepository,
     private val proposeSessionUseCase: ProposeSessionUseCaseInterface,
@@ -379,24 +376,13 @@ internal class SignEngine(
 
     private fun propagatePendingSessionRequestsQueue() = scope.launch {
         try {
-            getPendingSessionRequests()
-                .map { pendingRequest ->
-                    pendingRequest.toSessionRequest(
-                        metadataStorageRepository.getByTopicAndType(
-                            pendingRequest.topic,
-                            AppMetaDataType.PEER
-                        )
-                    )
-                }
-                .filter { sessionRequest -> sessionRequest.expiry?.isExpired() == false }
-                .filter { sessionRequest ->
-                    try {
-                        getSessionsUseCase.getListOfSettledSessions().find { session -> session.topic.value == sessionRequest.topic } != null
-                    } catch (e: Exception) {
-                        logger.error(e)
-                        false
-                    }
-                }
+            val pendingRequests = getPendingSessionRequests().filter { pendingRequest -> pendingRequest.expiry?.isExpired() == false }
+            if (pendingRequests.isEmpty()) return@launch
+
+            // The requests of a session share its metadata, so it is loaded once per session.
+            val sessions = getSessionsUseCase.getListOfSettledSessions().associateBy { session -> session.topic }
+            pendingRequests
+                .mapNotNull { pendingRequest -> sessions[pendingRequest.topic]?.let { session -> pendingRequest.toSessionRequest(session.peerAppMetaData) } }
                 .onEach { sessionRequest ->
                     scope.launch {
                         supervisorScope {

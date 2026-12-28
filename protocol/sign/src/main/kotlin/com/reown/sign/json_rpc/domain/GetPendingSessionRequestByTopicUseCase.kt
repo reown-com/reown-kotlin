@@ -19,11 +19,13 @@ internal class GetPendingSessionRequestByTopicUseCase(
 ) : GetPendingSessionRequestByTopicUseCaseInterface {
 
     override suspend fun getPendingSessionRequests(topic: Topic): List<EngineDO.SessionRequest> = supervisorScope {
+        val peerAppMetaData by lazy { metadataStorageRepository.getByTopicAndType(topic, AppMetaDataType.PEER) }
+
         jsonRpcHistory.getListOfPendingRecordsByTopic(topic)
             .filter { record -> record.method == JsonRpcMethod.WC_SESSION_REQUEST }
             .mapNotNull { record ->
                 serializer.tryDeserialize<SignRpc.SessionRequest>(record.body)?.toRequest(record)
-                    ?.toSessionRequest(metadataStorageRepository.getByTopicAndType(Topic(record.topic), AppMetaDataType.PEER))
+                    ?.toSessionRequest(peerAppMetaData)
             }
     }
 }

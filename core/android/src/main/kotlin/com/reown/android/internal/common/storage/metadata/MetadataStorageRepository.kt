@@ -13,14 +13,14 @@ internal class MetadataStorageRepository(private val metaDataQueries: MetaDataQu
 
     @Throws(SQLiteException::class)
     override fun insertOrAbortMetadata(topic: Topic, appMetaData: AppMetaData, appMetaDataType: AppMetaDataType) {
-        with(appMetaData) {
+        with(appMetaData.limited()) {
             metaDataQueries.insertOrAbortMetaData(topic.value, name, description, url, icons, redirect?.native, appMetaDataType, redirect?.universal, redirect?.linkMode)
         }
     }
 
     @Throws(SQLiteException::class)
     override fun updateMetaData(topic: Topic, appMetaData: AppMetaData, appMetaDataType: AppMetaDataType) {
-        with(appMetaData) {
+        with(appMetaData.limited()) {
             metaDataQueries.updateMetaData(name, description, url, icons, redirect?.native, appMetaDataType, redirect?.universal, redirect?.linkMode, topic.value)
         }
     }
