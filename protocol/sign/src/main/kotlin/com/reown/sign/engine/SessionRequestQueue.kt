@@ -18,8 +18,8 @@ import kotlinx.coroutines.flow.flow
  * expired, or its session was deleted. Delivery starts once the requests stored by a previous process are restored and a wallet delegate is
  * listening.
  *
- * A request is delivered once per process, unless its answer cannot be sent. In that case it is delivered again when another request arrives,
- * because the wallet may have closed it, and it would block the other requests until it expires.
+ * The current request is delivered again when another one arrives, unless the wallet is answering it. The wallet may have closed it without
+ * answering, and it would block the other requests until it expires. A wallet that still shows it can ignore the repeated id.
  *
  * A request that the dapp sent without expiry expires [defaultExpiryInSeconds] after it is delivered, so that it cannot block the next ones forever.
  *
@@ -32,7 +32,7 @@ internal class SessionRequestQueue(private val defaultExpiryInSeconds: Long = fi
     private val deletedTopics = mutableSetOf<String>()
     private val answeringIds = mutableListOf<Long>() // a list, because the wallet can answer the same request twice at the same time
     private var currentId: Long? = null
-    private var isCurrentAnswerFailed = false
+    private var hasArrivedWhileAnsweringCurrent = false
     private var isRestored = false
     private var isWalletListening = false
     private var holds = 0
@@ -50,12 +50,12 @@ internal class SessionRequestQueue(private val defaultExpiryInSeconds: Long = fi
         }
     }
 
-    /** Adds a request that has just arrived. Does nothing with a request that is already delivered or finished. */
+    /** Adds a request that has just arrived. Does nothing with a request that is already known or finished. */
     fun add(event: EngineDO.SessionRequestEvent) = update {
         // A waiting request keeps its place. The arrived event wins over the restored one, which may lack the verify context.
         if (event.isAcceptable() && event.id != currentId) {
             val isNew = requests.put(event.id, event) == null
-            if (isNew && isCurrentAnswerFailed) releaseCurrent()
+            if (isNew) redeliverCurrent()
         }
     }
 
@@ -70,15 +70,12 @@ internal class SessionRequestQueue(private val defaultExpiryInSeconds: Long = fi
 
     fun onWalletListening() = update { isWalletListening = true }
 
-    fun onAnswering(id: Long) = update {
-        answeringIds.add(id)
-        if (id == currentId) isCurrentAnswerFailed = false
-    }
+    fun onAnswering(id: Long) = update { answeringIds.add(id) }
 
-    /** The request stays available for the wallet to answer again. If it is the current one, it is delivered again when another request arrives. */
+    /** The request stays available for the wallet to answer again. If another request arrived in the meantime, it is delivered again now. */
     fun onAnswerFailed(id: Long) = update {
         answeringIds.remove(id)
-        if (id == currentId && id !in answeringIds) isCurrentAnswerFailed = true
+        if (id == currentId && hasArrivedWhileAnsweringCurrent) redeliverCurrent()
     }
 
     fun onAnswered(id: Long) = update {
@@ -124,9 +121,17 @@ internal class SessionRequestQueue(private val defaultExpiryInSeconds: Long = fi
         if (currentId == id) releaseCurrent()
     }
 
+    private fun redeliverCurrent() {
+        val current = requests[currentId ?: return] ?: return
+        when {
+            current.id in answeringIds -> hasArrivedWhileAnsweringCurrent = true
+            !current.isExpired() -> releaseCurrent() // an expired one finishes once the wallet is told that it expired
+        }
+    }
+
     private fun releaseCurrent() {
         currentId = null
-        isCurrentAnswerFailed = false
+        hasArrivedWhileAnsweringCurrent = false
     }
 
     private fun update(change: () -> Unit) {

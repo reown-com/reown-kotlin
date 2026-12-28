@@ -50,8 +50,10 @@ class SessionRequestDeliveryTest {
     }
 
     private class WalletDelegate : SignInterface.WalletDelegate {
-        val requestIds = mutableListOf<Long>()
-        override fun onSessionRequest(sessionRequest: Sign.Model.SessionRequest, verifyContext: Sign.Model.VerifyContext) { requestIds += sessionRequest.request.id }
+        /** Every call, including the repeated ones. */
+        val deliveries = mutableListOf<Long>()
+        val requestIds get() = deliveries.withoutRepeats()
+        override fun onSessionRequest(sessionRequest: Sign.Model.SessionRequest, verifyContext: Sign.Model.VerifyContext) { deliveries += sessionRequest.request.id }
         override fun onSessionProposal(sessionProposal: Sign.Model.SessionProposal, verifyContext: Sign.Model.VerifyContext) = Unit
         override fun onSessionDelete(deletedSession: Sign.Model.DeletedSession) = Unit
         override fun onSessionExtend(session: Sign.Model.Session) = Unit
@@ -107,10 +109,10 @@ class SessionRequestDeliveryTest {
         val ids = listOf(5L, 3L, 4L, 1L, 2L)
         ids.forEach { harness.store(it, "s1", expiry = if (it == 4L) null else nowSec() + 300) }
         start()
-        assertEquals(listOf(5L), wallet.requestIds)
+        assertEquals(listOf(5L), wallet.deliveries)
 
         ids.forEach { harness.respondTo(it, "s1"); runCurrent() }
-        assertEquals(ids, wallet.requestIds)
+        assertEquals(ids, wallet.deliveries)
     }
 
     @Test
@@ -170,19 +172,44 @@ class SessionRequestDeliveryTest {
     }
 
     @Test
+    fun `should deliver a request that the wallet closed without answering again when another session sends one`() = runTest {
+        harness.addSession("s1"); harness.addSession("s2"); start()
+        harness.arrive(1, "s1"); runCurrent()
+        advanceTimeBy(61_000)
+        assertEquals(listOf(1L), wallet.deliveries)
+
+        harness.arrive(2, "s2"); runCurrent()
+        assertEquals(listOf(1L, 1L), wallet.deliveries)
+
+        harness.respondTo(1, "s1"); runCurrent()
+        assertEquals(listOf(1L, 1L, 2L), wallet.deliveries)
+    }
+
+    @Test
+    fun `should deliver the current request again when another one arrived while its answer was failing`() = runTest {
+        harness.addSession("s1"); harness.addSession("s2"); start()
+        harness.arrive(1, "s1"); harness.requestQueue.onAnswering(1)
+        harness.arrive(2, "s2"); runCurrent()
+        assertEquals(listOf(1L), wallet.deliveries)
+
+        harness.requestQueue.onAnswerFailed(1); runCurrent()
+        assertEquals(listOf(1L, 1L), wallet.deliveries)
+    }
+
+    @Test
     fun `should deliver the current request again when its answer failed and another one arrives`() = runTest {
         harness.addSession("s1"); harness.addSession("s2"); start()
         harness.arrive(1, "s1"); runCurrent()
         harness.publishError = IllegalStateException("No connection")
         harness.respondTo(1, "s1"); runCurrent()
-        assertEquals(listOf(1L), wallet.requestIds)
+        assertEquals(listOf(1L), wallet.deliveries)
 
         harness.publishError = null
-        harness.arrive(2, "s2"); harness.arrive(3, "s2"); runCurrent()
-        assertEquals(listOf(1L, 1L), wallet.requestIds)
+        harness.arrive(2, "s2"); runCurrent()
+        assertEquals(listOf(1L, 1L), wallet.deliveries)
 
         harness.respondTo(1, "s1"); runCurrent()
-        assertEquals(listOf(1L, 1L, 2L), wallet.requestIds)
+        assertEquals(listOf(1L, 1L, 2L), wallet.deliveries)
     }
 
     @Test
@@ -206,11 +233,11 @@ class SessionRequestDeliveryTest {
         assertEquals(emptyList<Long>(), events.requestIds())
 
         protocol.setWalletDelegate(wallet); runCurrent()
-        assertEquals(listOf(1L), wallet.requestIds)
+        assertEquals(listOf(1L), wallet.deliveries)
 
         val secondWallet = WalletDelegate()
         protocol.setWalletDelegate(secondWallet); runCurrent()
-        assertEquals("second delegate", emptyList<Long>(), secondWallet.requestIds)
+        assertEquals("second delegate", emptyList<Long>(), secondWallet.deliveries)
     }
 
     @Test
@@ -269,10 +296,10 @@ class SessionRequestDeliveryTest {
         harness.addSession("s1"); start()
         harness.arrive(1, "s1"); harness.respondTo(1, "s1")
         harness.arrive(2, "s1"); runCurrent()
-        assertEquals(listOf(1L), wallet.requestIds)
+        assertEquals(listOf(1L), wallet.deliveries)
 
         harness.heldAcks.single().invoke(); runCurrent()
-        assertEquals(listOf(1L, 2L), wallet.requestIds)
+        assertEquals(listOf(1L, 2L), wallet.deliveries)
     }
 
     @Test
@@ -284,7 +311,7 @@ class SessionRequestDeliveryTest {
         harness.arrive(2, "s1"); runCurrent()
         gate.complete(Unit); runCurrent()
 
-        assertEquals(listOf(1L, 2L), wallet.requestIds)
+        assertEquals(listOf(1L, 2L), wallet.deliveries)
     }
 
     @Test
@@ -310,7 +337,7 @@ class SessionRequestDeliveryTest {
         repeat(2) { harness.arrive(1, "s1") }
         harness.respondTo(1, "s1"); runCurrent()
 
-        assertEquals(listOf(1L), wallet.requestIds)
+        assertEquals(listOf(1L), wallet.deliveries)
     }
 
     @Test

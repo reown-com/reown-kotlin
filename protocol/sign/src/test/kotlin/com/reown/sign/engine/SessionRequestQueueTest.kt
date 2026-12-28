@@ -8,7 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
@@ -22,7 +22,8 @@ import java.util.Collections
 class SessionRequestQueueTest {
     private val queue = SessionRequestQueue()
     private val delivered: MutableList<EngineDO.SessionRequestEvent> = Collections.synchronizedList(mutableListOf())
-    private val deliveredIds get() = delivered.map { it.request.request.id }
+    private val deliveries get() = delivered.map { it.request.request.id }
+    private val deliveredIds get() = deliveries.withoutRepeats()
 
     private fun event(id: Long, topic: String = "topic", expiry: Long? = null, validation: Validation = Validation.VALID) = EngineDO.SessionRequestEvent(
         EngineDO.SessionRequest(topic, CHAIN, null, EngineDO.SessionRequest.JSONRPCRequest(id, "personal_sign", "[]"), expiry?.let { Expiry(it) }, TransportType.RELAY),
@@ -84,7 +85,7 @@ class SessionRequestQueueTest {
         queue.add(event(1))
         queue.onWalletListening()
 
-        assertEquals(listOf(1L), deliveredIds)
+        assertEquals(listOf(1L), deliveries)
     }
 
     @Test
@@ -141,21 +142,33 @@ class SessionRequestQueueTest {
         queue.onAnswerFailed(1)
         queue.onAnswering(1)
         queue.add(event(2))
-        assertEquals(listOf(1L), deliveredIds)
+        assertEquals(listOf(1L), deliveries)
 
         queue.onAnswered(1)
-        assertEquals(listOf(1L, 2L), deliveredIds)
+        assertEquals(listOf(1L, 2L), deliveries)
     }
 
     @Test
-    fun `should not deliver the current request again when a known request arrives twice`() = runTest {
+    fun `should deliver the current request again only when a new one arrives`() = runTest {
         start()
-        queue.add(event(1)); queue.add(event(2))
-        queue.onAnswering(1)
-        queue.onAnswerFailed(1)
-        queue.add(event(1)); queue.add(event(2))
+        queue.add(event(1))
+        repeat(2) { queue.add(event(1)) }
+        assertEquals(listOf(1L), deliveries)
 
-        assertEquals(listOf(1L), deliveredIds)
+        repeat(2) { queue.add(event(2)) }
+        assertEquals(listOf(1L, 1L), deliveries)
+    }
+
+    @Test
+    fun `should not deliver an expired current request again`() = runTest {
+        start()
+        queue.add(event(1, expiry = nowSec() + 1))
+        Thread.sleep(2_100)
+        queue.add(event(2))
+        assertEquals(listOf(1L), deliveries)
+
+        queue.onExpired(1)
+        assertEquals(listOf(1L, 2L), deliveries)
     }
 
     @Test
@@ -216,12 +229,12 @@ class SessionRequestQueueTest {
     }
 
     @Test
-    fun `should deliver each request once when used from many threads`() = runBlocking {
+    fun `should deliver every request when used from many threads`() = runBlocking {
         val ids = 1L..2_000L
         withTimeout(30_000) {
             val wallet = launch(Dispatchers.IO) {
-                queue.events.take(ids.count()).collect { event ->
-                    delivered += event
+                val seen = mutableSetOf<Long>()
+                queue.events.takeWhile { event -> seen.add(event.request.request.id); delivered += event; seen.size < ids.count() }.collect { event ->
                     launch { queue.onAnswering(event.request.request.id); queue.onAnswered(event.request.request.id) }
                 }
             }
@@ -231,6 +244,6 @@ class SessionRequestQueueTest {
             wallet.join()
         }
 
-        assertEquals(ids.toList(), deliveredIds.sorted())
+        assertEquals(ids.toSet(), deliveries.toSet())
     }
 }

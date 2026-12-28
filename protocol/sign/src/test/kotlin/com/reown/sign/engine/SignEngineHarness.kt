@@ -211,4 +211,7 @@ internal class SignEngineHarness(defaultRequestExpiryInSeconds: Long = 300) {
         respond.respondSessionRequest(topic, JsonRpcResponse.JsonRpcResult(id, "2.0", "0xsig"), onSuccess, onFailure)
 }
 
+/** The requests that a wallet shows when it ignores a repeated id. */
+internal fun List<Long>.withoutRepeats() = filterIndexed { index, id -> index == 0 || id != this[index - 1] }
+
 internal fun List<EngineEvent>.requestIds() = filterIsInstance<EngineDO.SessionRequestEvent>().map { it.request.request.id }
