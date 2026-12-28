@@ -67,8 +67,8 @@ class LinkModeJsonRpcInteractor(
             data = Uri.parse("$appLink?wc_ev=$encodedResponse&topic=${topic.value}")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        jsonRpcHistory.updateRequestWithResponse(response.id, responseJson)
         context.startActivity(intent)
+        jsonRpcHistory.updateRequestWithResponse(response.id, responseJson)
     }
 
     override fun dispatchEnvelope(url: String) {

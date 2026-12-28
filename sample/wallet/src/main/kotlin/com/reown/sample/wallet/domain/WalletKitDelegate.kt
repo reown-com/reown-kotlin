@@ -35,6 +35,10 @@ object WalletKitDelegate : WalletKit.WalletDelegate, CoreClient.CoreDelegate {
     var sessionAuthenticateEvent: Pair<Wallet.Model.SessionAuthenticate, Wallet.Model.VerifyContext>? = null
     var sessionRequestEvent: Pair<Wallet.Model.SessionRequest, Wallet.Model.VerifyContext>? = null
     var currentId: Long? = null
+    var currentTopic: String? = null
+
+    /** WalletKit delivers a request only once, so a request on screen must stay there when a different session is deleted. */
+    fun isShowingRequestFromOtherSession(topic: String?): Boolean = currentId != null && currentTopic != topic
 
     //CA
     var prepareAvailable: Wallet.Model.PrepareSuccess.Available? = null

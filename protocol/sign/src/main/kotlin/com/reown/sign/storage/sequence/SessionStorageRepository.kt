@@ -9,7 +9,7 @@ import com.reown.android.internal.common.model.TransportType
 import com.reown.foundation.common.model.PublicKey
 import com.reown.foundation.common.model.Topic
 import com.reown.sign.common.model.vo.sequence.SessionVO
-import com.reown.sign.engine.sessionRequestEventsQueue
+import com.reown.sign.engine.SessionRequestQueue
 import com.reown.sign.storage.data.dao.namespace.NamespaceDaoQueries
 import com.reown.sign.storage.data.dao.optional_namespaces.OptionalNamespaceDaoQueries
 import com.reown.sign.storage.data.dao.proposal_namespace.ProposalNamespaceDaoQueries
@@ -23,7 +23,8 @@ internal class SessionStorageRepository(
     private val namespaceDaoQueries: NamespaceDaoQueries,
     private val requiredNamespaceDaoQueries: ProposalNamespaceDaoQueries,
     private val optionalNamespaceDaoQueries: OptionalNamespaceDaoQueries,
-    private val tempNamespaceDaoQueries: TempNamespaceDaoQueries
+    private val tempNamespaceDaoQueries: TempNamespaceDaoQueries,
+    private val sessionRequestQueue: SessionRequestQueue
 ) {
     @JvmSynthetic
     var onSessionExpired: (topic: Topic) -> Unit = {}
@@ -170,7 +171,7 @@ internal class SessionStorageRepository(
 
     @JvmSynthetic
     fun deleteSession(topic: Topic) {
-        sessionRequestEventsQueue.removeAll { event -> event.request.topic == topic.value }
+        sessionRequestQueue.onSessionDeleted(topic.value)
         namespaceDaoQueries.deleteNamespacesByTopic(topic.value)
         requiredNamespaceDaoQueries.deleteProposalNamespacesByTopic(topic.value)
         optionalNamespaceDaoQueries.deleteOptionalNamespacesByTopic(topic.value)

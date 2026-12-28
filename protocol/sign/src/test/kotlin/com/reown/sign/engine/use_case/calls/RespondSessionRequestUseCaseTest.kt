@@ -18,6 +18,7 @@ import com.reown.sign.common.model.Request
 import com.reown.sign.common.model.vo.clientsync.session.params.SignParams
 import com.reown.sign.common.model.vo.clientsync.session.payload.SessionRequestVO
 import com.reown.sign.common.model.vo.sequence.SessionVO
+import com.reown.sign.engine.SessionRequestQueue
 import com.reown.sign.engine.model.tvf.TNV
 import com.reown.sign.json_rpc.domain.GetPendingJsonRpcHistoryEntryByIdUseCase
 import com.reown.sign.storage.sequence.SessionStorageRepository
@@ -54,7 +55,8 @@ class RespondSessionRequestUseCaseTest {
         metadataStorageRepository,
         insertEventUseCase,
         "clientId",
-        TNV
+        TNV,
+        SessionRequestQueue()
     )
 
     @Before

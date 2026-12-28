@@ -13,7 +13,6 @@ import com.reown.android.internal.common.model.TransportType
 import com.reown.android.internal.common.model.WCRequest
 import com.reown.android.internal.common.model.type.EngineEvent
 import com.reown.android.internal.common.model.type.RelayJsonRpcInteractorInterface
-import com.reown.android.internal.common.scope
 import com.reown.android.internal.common.storage.metadata.MetadataStorageRepositoryInterface
 import com.reown.android.internal.utils.CoreValidator.isExpired
 import com.reown.android.internal.utils.fiveMinutesInSeconds
@@ -29,16 +28,15 @@ import com.reown.foundation.util.Logger
 import com.reown.sign.common.model.type.Sequences
 import com.reown.sign.common.model.vo.clientsync.session.params.SignParams
 import com.reown.sign.common.validator.SignValidator
+import com.reown.sign.engine.SessionRequestQueue
 import com.reown.sign.engine.model.EngineDO
 import com.reown.sign.engine.model.mapper.toEngineDO
 import com.reown.sign.engine.model.mapper.toPeerError
-import com.reown.sign.engine.sessionRequestEventsQueue
 import com.reown.sign.storage.sequence.SessionStorageRepository
 import com.reown.utils.Empty
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 
 internal class OnSessionRequestUseCase(
@@ -48,6 +46,7 @@ internal class OnSessionRequestUseCase(
     private val resolveAttestationIdUseCase: ResolveAttestationIdUseCase,
     private val insertEventUseCase: InsertEventUseCase,
     private val clientId: String,
+    private val sessionRequestQueue: SessionRequestQueue,
     private val logger: Logger
 ) {
     private val _events: MutableSharedFlow<EngineEvent> = MutableSharedFlow()
@@ -108,7 +107,7 @@ internal class OnSessionRequestUseCase(
             logger.log("Resolving session request attestation: ${System.currentTimeMillis()}")
             resolveAttestationIdUseCase(request, url, linkMode = request.transportType == TransportType.LINK_MODE, appLink = sessionPeerAppMetaData?.redirect?.universal) { verifyContext ->
                 logger.log("Session request attestation resolved: ${System.currentTimeMillis()}")
-                emitSessionRequest(params, request, sessionPeerAppMetaData, verifyContext)
+                queueSessionRequest(params, request, sessionPeerAppMetaData, verifyContext)
             }
         } catch (e: Exception) {
             logger.error("Session request received failure on topic: ${request.topic} - ${e.message}")
@@ -122,21 +121,14 @@ internal class OnSessionRequestUseCase(
         }
     }
 
-    private fun emitSessionRequest(
+    private fun queueSessionRequest(
         params: SignParams.SessionRequestParams,
         request: WCRequest,
         sessionPeerAppMetaData: AppMetaData?,
         verifyContext: VerifyContext
     ) {
         val sessionRequestEvent = EngineDO.SessionRequestEvent(params.toEngineDO(request, sessionPeerAppMetaData), verifyContext.toEngineDO())
-        val event = if (sessionRequestEventsQueue.isEmpty()) {
-            sessionRequestEvent
-        } else {
-            sessionRequestEventsQueue.find { event -> if (event.request.expiry != null) !event.request.expiry.isExpired() else true } ?: sessionRequestEvent
-        }
-
-        sessionRequestEventsQueue.add(sessionRequestEvent)
-        logger.log("Session request received on topic: ${request.topic} - emitting")
-        scope.launch { _events.emit(event) }
+        logger.log("Session request received on topic: ${request.topic} - queueing")
+        sessionRequestQueue.add(sessionRequestEvent)
     }
 }

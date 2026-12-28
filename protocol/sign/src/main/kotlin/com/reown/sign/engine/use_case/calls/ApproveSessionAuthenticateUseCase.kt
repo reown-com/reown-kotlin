@@ -177,16 +177,17 @@ internal class ApproveSessionAuthenticateUseCase(
                         Participants(senderPublicKey, receiverPublicKey),
                         EnvelopeType.ONE
                     )
-                    insertEventUseCase(
-                        Props(
-                            EventType.SUCCESS,
-                            Tags.SESSION_AUTHENTICATE_LINK_MODE_RESPONSE_APPROVE.id.toString(),
-                            Properties(clientId = clientId, correlationId = id, direction = Direction.SENT.state)
-                        )
-                    )
                 } catch (e: Exception) {
-                    onFailure(e)
+                    return@supervisorScope onFailure(e)
                 }
+                onSuccess()
+                insertEventUseCase(
+                    Props(
+                        EventType.SUCCESS,
+                        Tags.SESSION_AUTHENTICATE_LINK_MODE_RESPONSE_APPROVE.id.toString(),
+                        Properties(clientId = clientId, correlationId = id, direction = Direction.SENT.state)
+                    )
+                )
             } else {
                 trace.add(Trace.SessionAuthenticate.PUBLISHING_AUTHENTICATED_SESSION_APPROVE).also { logger.log("Sending Session Authenticate Approve on topic: $responseTopic") }
                 jsonRpcInteractor.publishJsonRpcResponse(responseTopic, irnParams, response, envelopeType = EnvelopeType.ONE, participants = Participants(senderPublicKey, receiverPublicKey),

@@ -62,10 +62,11 @@ internal fun requestsModule() = module {
             logger = get(named(AndroidCommonDITags.LOGGER)),
             insertEventUseCase = get<InsertEventUseCase>(),
             clientId = get(named(AndroidCommonDITags.CLIENT_ID)),
+            sessionRequestQueue = get(),
         )
     }
 
-    single { OnSessionDeleteUseCase(jsonRpcInteractor = get(), crypto = get(), sessionStorageRepository = get(), logger = get(named(AndroidCommonDITags.LOGGER))) }
+    single { OnSessionDeleteUseCase(jsonRpcInteractor = get(), crypto = get(), sessionStorageRepository = get(), sessionRequestQueue = get(), logger = get(named(AndroidCommonDITags.LOGGER))) }
 
     single { OnSessionEventUseCase(jsonRpcInteractor = get(), sessionStorageRepository = get(), logger = get(named(AndroidCommonDITags.LOGGER))) }
 
