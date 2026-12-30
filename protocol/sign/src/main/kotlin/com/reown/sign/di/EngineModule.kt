@@ -17,6 +17,7 @@ import com.reown.sign.json_rpc.domain.GetPendingSessionAuthenticateRequest
 import com.reown.sign.json_rpc.domain.GetPendingSessionRequests
 import com.reown.sign.json_rpc.domain.GetSessionAuthenticateRequest
 import com.reown.sign.json_rpc.domain.GetSessionRequestByIdUseCase
+import com.reown.sign.json_rpc.domain.PendingSessionRequestLimiter
 import okhttp3.OkHttpClient
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
@@ -34,6 +35,8 @@ internal fun engineModule() = module {
     single<GetPendingAuthenticateRequestUseCaseInterface> { GetPendingAuthenticateRequestUseCase(jsonRpcHistory = get(), serializer = get()) }
 
     single { DeleteRequestByIdUseCase(jsonRpcHistory = get(), verifyContextStorageRepository = get()) }
+
+    single { PendingSessionRequestLimiter(jsonRpcHistory = get(), sessionStorageRepository = get(), deleteRequestByIdUseCase = get()) }
 
     single { GetPendingJsonRpcHistoryEntryByIdUseCase(jsonRpcHistory = get(), serializer = get()) }
 
@@ -88,6 +91,7 @@ internal fun engineModule() = module {
             getPairingsUseCase = get(),
             getPendingRequestsByTopicUseCase = get(),
             getPendingSessionRequests = get(),
+            pendingSessionRequestLimiter = get(),
             getSessionProposalsUseCase = get(),
             getSessionsUseCase = get(),
             onPingUseCase = get(),

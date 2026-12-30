@@ -26,6 +26,11 @@ sealed class Invalid : Error {
         override val message: String = "Request expired"
         override val code: Int = 8000
     }
+
+    object TooManyPendingRequests : Invalid() {
+        override val message: String = "Too many pending requests"
+        override val code: Int = -32005 // "Limit exceeded" in EIP-1474
+    }
 }
 
 sealed class Reason : Error {

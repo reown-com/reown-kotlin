@@ -53,18 +53,40 @@ class JsonRpcHistory(
         jsonRpcHistoryQueries.deleteJsonRpcHistoryByRequestId(id)
     }
 
-    fun getListOfPendingRecordsByTopic(topic: Topic): List<JsonRpcHistoryRecord> =
-        jsonRpcHistoryQueries.getJsonRpcRecordsByTopic(topic.value, mapper = ::toRecord)
-            .executeAsList()
-            .filter { record -> record.response == null }
-
     fun getListOfPendingRecords(): List<JsonRpcHistoryRecord> =
-        jsonRpcHistoryQueries.getJsonRpcRecords(mapper = ::toRecord)
-            .executeAsList()
-            .filter { record -> record.response == null }
+        jsonRpcHistoryQueries.getPendingJsonRpcRecords(mapper = ::toRecord).executeAsList()
 
-    fun getListOfPendingSessionRequests(): List<JsonRpcHistoryRecord> =
-        jsonRpcHistoryQueries.getPendingSessionRequests(mapper = ::toRecord).executeAsList()
+    /** The pending session requests of all the sessions, oldest first. They are read one by one, so that they are not all in memory at the same time. */
+    fun getPendingSessionRequests(): Sequence<JsonRpcHistoryRecord> =
+        jsonRpcHistoryQueries.getPendingSessionRequestIds().executeAsList().asSequence()
+            .mapNotNull { (id, _) -> getPendingRecordById(id) }
+
+    /** The pending session requests of [topic] that are within [PendingSessionRequestLimits], oldest first. */
+    fun getPendingSessionRequests(topic: Topic): Sequence<JsonRpcHistoryRecord> =
+        splitByLimits(topic).first.asSequence().mapNotNull { id -> getPendingRecordById(id) }
+
+    /** The ids of the pending session requests of [topic] that arrived when it had already reached [PendingSessionRequestLimits]. */
+    fun getPendingSessionRequestIdsOverLimits(topic: Topic): List<Long> = splitByLimits(topic).second
+
+    /** Does not read the content of the requests. */
+    fun getPendingSessionRequestIdsByTopic(): Map<Topic, List<Long>> =
+        jsonRpcHistoryQueries.getPendingSessionRequestIds().executeAsList().groupBy({ (_, topic) -> Topic(topic) }, { (id, _) -> id })
+
+    /** The oldest requests are kept, because the wallet gets them first. */
+    private fun splitByLimits(topic: Topic): Pair<List<Long>, List<Long>> {
+        var count = 0
+        var totalSize = 0L
+        return jsonRpcHistoryQueries.getPendingSessionRequestSizesByTopic(topic.value).executeAsList()
+            .partition { (_, size) ->
+                val fits = count < PendingSessionRequestLimits.COUNT && totalSize + size <= PendingSessionRequestLimits.SIZE_IN_BYTES
+                if (fits) {
+                    count++
+                    totalSize += size
+                }
+                fits
+            }
+            .let { (within, over) -> within.map { it.request_id } to over.map { it.request_id } }
+    }
 
     fun getPendingRecordById(id: Long): JsonRpcHistoryRecord? {
         val record = jsonRpcHistoryQueries.getJsonRpcHistoryRecord(id, mapper = ::toRecord).executeAsOneOrNull()

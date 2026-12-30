@@ -32,6 +32,7 @@ import com.reown.sign.engine.SessionRequestQueue
 import com.reown.sign.engine.model.EngineDO
 import com.reown.sign.engine.model.mapper.toEngineDO
 import com.reown.sign.engine.model.mapper.toPeerError
+import com.reown.sign.json_rpc.domain.PendingSessionRequestLimiter
 import com.reown.sign.storage.sequence.SessionStorageRepository
 import com.reown.utils.Empty
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -47,6 +48,7 @@ internal class OnSessionRequestUseCase(
     private val insertEventUseCase: InsertEventUseCase,
     private val clientId: String,
     private val sessionRequestQueue: SessionRequestQueue,
+    private val pendingSessionRequestLimiter: PendingSessionRequestLimiter,
     private val logger: Logger
 ) {
     private val _events: MutableSharedFlow<EngineEvent> = MutableSharedFlow()
@@ -57,6 +59,12 @@ internal class OnSessionRequestUseCase(
         logger.log("Session request received on topic: ${request.topic}")
 
         try {
+            if (pendingSessionRequestLimiter.deleteIfOverLimits(request)) {
+                logger.error("Session request received failure on topic: ${request.topic} - too many pending requests")
+                jsonRpcInteractor.respondWithError(request, Invalid.TooManyPendingRequests, irnParams)
+                return@supervisorScope
+            }
+
             params.request.expiryTimestamp?.let {
                 if (Expiry(it).isExpired()) {
                     logger.error("Session request received failure on topic: ${request.topic} - request expired")

@@ -73,6 +73,7 @@ import com.reown.sign.json_rpc.domain.DeleteRequestByIdUseCase
 import com.reown.sign.json_rpc.domain.GetPendingRequestsUseCaseByTopicInterface
 import com.reown.sign.json_rpc.domain.GetPendingSessionRequestByTopicUseCaseInterface
 import com.reown.sign.json_rpc.domain.GetPendingSessionRequests
+import com.reown.sign.json_rpc.domain.PendingSessionRequestLimiter
 import com.reown.sign.json_rpc.model.JsonRpcMethod
 import com.reown.sign.storage.authenticate.AuthenticateResponseTopicRepository
 import com.reown.sign.storage.pending_session.PendingSessionTopicRepository
@@ -100,6 +101,7 @@ internal class SignEngine(
     private val getPendingRequestsByTopicUseCase: GetPendingRequestsUseCaseByTopicInterface,
     private val getPendingSessionRequestByTopicUseCase: GetPendingSessionRequestByTopicUseCaseInterface,
     private val getPendingSessionRequests: GetPendingSessionRequests,
+    private val pendingSessionRequestLimiter: PendingSessionRequestLimiter,
     private val getPendingAuthenticateRequestUseCase: GetPendingAuthenticateRequestUseCaseInterface,
     private val deleteRequestByIdUseCase: DeleteRequestByIdUseCase,
     private val crypto: KeyManagementRepository,
@@ -382,11 +384,20 @@ internal class SignEngine(
     }
 
     private fun restorePendingSessionRequests() = scope.launch {
+        runCatching { pendingSessionRequestLimiter.cleanUp() }.onFailure { error -> logger.error(error) }
         val pendingRequests = runCatching {
             val settledSessions = getSessionsUseCase.getListOfSettledSessions().associateBy { session -> session.topic }
             val storedSessions = sessionStorageRepository.getListOfSessionVOsWithoutMetadata().associateBy { session -> session.topic }
+            var restoredLength = 0L
             getPendingSessionRequests()
-                .filter { request -> request.expiry?.isExpired() != true && storedSessions[request.topic]?.let { request.isForWallet(it) } == true }
+                .filter { request -> request.topic in settledSessions && request.expiry?.isExpired() != true }
+                .filter { request -> storedSessions[request.topic]?.let { request.isForWallet(it) } == true }
+                // Limits what many sessions can add up to. The remaining requests stay stored for the next launch.
+                .takeWhile { request ->
+                    restoredLength += request.params.length
+                    restoredLength <= RESTORED_REQUESTS_MAX_LENGTH
+                }
+                .toList()
                 .mapNotNull { request ->
                     // The requests of a session share its metadata, so it is loaded once per session.
                     val peerMetadata = (settledSessions[request.topic] ?: return@mapNotNull null).peerAppMetaData
@@ -442,9 +453,10 @@ internal class SignEngine(
         repeatableFlow()
             .onEach {
                 try {
-                    val pendingRequests = getPendingSessionRequests()
-                    pendingRequests
-                        .onEach { pendingRequest ->
+                    val storedIds = mutableSetOf<Long>()
+                    getPendingSessionRequests()
+                        .forEach { pendingRequest ->
+                            storedIds.add(pendingRequest.id)
                             (pendingRequest.expiry ?: sessionRequestQueue.expiryOf(pendingRequest.id))?.let {
                                 if (it.isExpired()) {
                                     deleteRequestByIdUseCase(pendingRequest.id)
@@ -453,7 +465,7 @@ internal class SignEngine(
                                 }
                             }
                         }
-                    sessionRequestQueue.removeExpired(stillStored = pendingRequests.map { it.id }.toSet())
+                    sessionRequestQueue.removeExpired(stillStored = storedIds)
                 } catch (e: Exception) {
                     logger.error(e)
                 }
@@ -528,5 +540,6 @@ internal class SignEngine(
 
     companion object {
         private const val WATCHER_INTERVAL = 30000L //30s
+        private const val RESTORED_REQUESTS_MAX_LENGTH = 20L * 1024 * 1024 // characters of the params of all the restored requests
     }
 }
