@@ -1,5 +1,6 @@
 package com.reown.sign.engine
 
+import com.reown.android.internal.common.exception.Invalid
 import com.reown.android.internal.common.exception.RequestExpiredException
 import com.reown.android.internal.common.model.AppMetaData
 import com.reown.android.internal.common.model.Redirect
@@ -132,11 +133,35 @@ class SessionRequestDeliveryTest {
 
     @Test
     fun `should deliver new requests when the stored ones cannot be read`() = runTest {
-        harness.historyGate = CompletableDeferred<Unit>().apply { completeExceptionally(IllegalStateException("Database is locked")) }
+        harness.historyError = IllegalStateException("Database is locked")
         harness.addSession("s1"); start()
         harness.arrive(1, "s1"); runCurrent()
 
         assertEquals(listOf(1L), wallet.requestIds)
+    }
+
+    @Test
+    fun `should answer with an error and not deliver a request over the limits of the session`() = runTest {
+        harness.idsOverLimits += 2
+        harness.addSession("s1"); start()
+        harness.arrive(1, "s1"); harness.arrive(2, "s1"); harness.arrive(3, "s1"); runCurrent()
+        harness.respondTo(1, "s1"); runCurrent()
+
+        assertEquals(listOf(1L, 3L), wallet.requestIds)
+        verify(exactly = 1) { harness.relay.respondWithError(match<WCRequest> { it.id == 2L }, Invalid.TooManyPendingRequests, any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `should leave the requests that do not fit in memory stored for the next launch`() = runTest {
+        val params = "x".repeat(5 * 1024 * 1024)
+        harness.addSession("s1"); harness.addSession("hidden", acknowledged = false)
+        harness.store(100, "hidden", params = params)
+        (1L..5L).forEach { harness.store(it, "s1", params = params) }
+        start()
+        (1L..4L).forEach { harness.respondTo(it, "s1"); runCurrent() }
+
+        assertEquals(listOf(1L, 2L, 3L, 4L), wallet.requestIds)
+        assertTrue(5L in harness.pending)
     }
 
     @Test

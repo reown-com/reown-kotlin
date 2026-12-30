@@ -37,6 +37,7 @@ import com.reown.sign.engine.use_case.requests.OnSessionRequestUseCase
 import com.reown.sign.json_rpc.domain.DeleteRequestByIdUseCase
 import com.reown.sign.json_rpc.domain.GetPendingJsonRpcHistoryEntryByIdUseCase
 import com.reown.sign.json_rpc.domain.GetPendingSessionRequests
+import com.reown.sign.json_rpc.domain.PendingSessionRequestLimiter
 import com.reown.sign.storage.data.dao.namespace.NamespaceDao
 import com.reown.sign.storage.data.dao.optional_namespaces.OptionalNamespaceDao
 import com.reown.sign.storage.data.dao.proposal.ProposalDao
@@ -102,6 +103,12 @@ internal class SignEngineHarness(defaultRequestExpiryInSeconds: Long = 300) {
     /** Set to keep the stored requests from being read until completed. */
     var historyGate: CompletableDeferred<Unit>? = null
 
+    /** Set to make reading the stored requests fail. */
+    var historyError: Throwable? = null
+
+    /** The ids of the requests that arrive when the session has reached the limits. */
+    val idsOverLimits = mutableSetOf<Long>()
+
     /** Set to make the relay refuse responses. */
     var publishError: Throwable? = null
 
@@ -140,13 +147,18 @@ internal class SignEngineHarness(defaultRequestExpiryInSeconds: Long = 300) {
     private val getPendingById = mockk<GetPendingJsonRpcHistoryEntryByIdUseCase> { every { this@mockk.invoke(any()) } answers { pending[firstArg()] } }
     val deleteRequestById = mockk<DeleteRequestByIdUseCase> { coEvery { this@mockk.invoke(any()) } answers { pending.remove(firstArg<Long>()); Unit } }
     private val getPending = mockk<GetPendingSessionRequests> {
-        coEvery { this@mockk.invoke() } coAnswers {
-            historyGate?.await()
-            pending.values.toList().map { Request(it.id, it.topic, it.method, it.chainId, "[]", it.expiry, it.transportType) }
+        every { this@mockk.invoke() } answers {
+            historyError?.let { throw it }
+            pending.values.toList().asSequence().map { Request(it.id, it.topic, it.method, it.chainId, it.params.request.params, it.expiry, it.transportType) }
         }
     }
 
-    val onSessionRequest = OnSessionRequestUseCase(relay, sessions, metadata, resolveAttestation, mockk(relaxed = true), "client", requestQueue, mockk(relaxed = true))
+    private val limiter = mockk<PendingSessionRequestLimiter> {
+        coEvery { cleanUp() } coAnswers { historyGate?.await() }
+        coEvery { deleteIfOverLimits(any()) } answers { (firstArg<WCRequest>().id in idsOverLimits).also { if (it) pending.remove(firstArg<WCRequest>().id) } }
+    }
+
+    val onSessionRequest = OnSessionRequestUseCase(relay, sessions, metadata, resolveAttestation, mockk(relaxed = true), "client", requestQueue, limiter, mockk(relaxed = true))
     val onSessionDelete = OnSessionDeleteUseCase(relay, sessions, mockk(relaxed = true), requestQueue, mockk(relaxed = true))
     val respond = RespondSessionRequestUseCase(
         relay, sessions, getPendingById, linkMode, mockk(relaxed = true), verifyContexts, metadata, mockk(relaxed = true), "client",
@@ -159,7 +171,7 @@ internal class SignEngineHarness(defaultRequestExpiryInSeconds: Long = 300) {
     private fun noEvents(): MutableSharedFlow<EngineEvent> = MutableSharedFlow()
 
     fun engine(): SignEngine = SignEngine(
-        relay, mockk(relaxed = true), mockk(relaxed = true), getPending,
+        relay, mockk(relaxed = true), mockk(relaxed = true), getPending, limiter,
         mockk(relaxed = true) { coEvery { getPendingAuthenticateRequests() } returns emptyList() },
         deleteRequestById, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true) { every { getAndRemove(any()) } returns null },
         proposals, sessions, pairingController, verifyContexts,
@@ -194,11 +206,11 @@ internal class SignEngineHarness(defaultRequestExpiryInSeconds: Long = 300) {
     )
 
     fun store(
-        id: Long, topic: String, expiry: Long? = nowSec() + 300, method: String = "personal_sign", chainId: String = CHAIN
+        id: Long, topic: String, expiry: Long? = nowSec() + 300, method: String = "personal_sign", chainId: String = CHAIN, params: String = "[]"
     ): SignParams.SessionRequestParams {
-        val params = SignParams.SessionRequestParams(SessionRequestVO(method, "[]", expiry), chainId)
-        pending[id] = Request(id, Topic(topic), method, chainId, params, expiry?.let { Expiry(it) }, TransportType.RELAY)
-        return params
+        val requestParams = SignParams.SessionRequestParams(SessionRequestVO(method, params, expiry), chainId)
+        pending[id] = Request(id, Topic(topic), method, chainId, requestParams, expiry?.let { Expiry(it) }, TransportType.RELAY)
+        return requestParams
     }
 
     /** A request arrives from the relay. */

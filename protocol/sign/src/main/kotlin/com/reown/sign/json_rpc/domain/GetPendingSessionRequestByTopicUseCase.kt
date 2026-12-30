@@ -8,7 +8,6 @@ import com.reown.foundation.common.model.Topic
 import com.reown.sign.common.model.vo.clientsync.session.SignRpc
 import com.reown.sign.engine.model.EngineDO
 import com.reown.sign.engine.model.mapper.toSessionRequest
-import com.reown.sign.json_rpc.model.JsonRpcMethod
 import com.reown.sign.json_rpc.model.toRequest
 import kotlinx.coroutines.supervisorScope
 
@@ -19,12 +18,12 @@ internal class GetPendingSessionRequestByTopicUseCase(
 ) : GetPendingSessionRequestByTopicUseCaseInterface {
 
     override suspend fun getPendingSessionRequests(topic: Topic): List<EngineDO.SessionRequest> = supervisorScope {
-        jsonRpcHistory.getListOfPendingRecordsByTopic(topic)
-            .filter { record -> record.method == JsonRpcMethod.WC_SESSION_REQUEST }
+        jsonRpcHistory.getPendingSessionRequests(topic)
             .mapNotNull { record ->
                 serializer.tryDeserialize<SignRpc.SessionRequest>(record.body)?.toRequest(record)
                     ?.toSessionRequest(metadataStorageRepository.getByTopicAndType(Topic(record.topic), AppMetaDataType.PEER))
             }
+            .toList()
     }
 }
 

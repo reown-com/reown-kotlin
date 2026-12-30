@@ -25,19 +25,22 @@ SELECT request_id, topic, method, body, response, transport_type
 FROM JsonRpcHistoryDao
 WHERE  request_id = ?;
 
-getJsonRpcRecordsByTopic:
+getPendingJsonRpcRecords:
 SELECT request_id, topic, method, body, response, transport_type
 FROM JsonRpcHistoryDao
-WHERE topic = ?;
+WHERE response IS NULL;
 
-getJsonRpcRecords:
-SELECT request_id, topic, method, body, response, transport_type
-FROM JsonRpcHistoryDao;
-
-getPendingSessionRequests:
-SELECT request_id, topic, method, body, response, transport_type
+getPendingSessionRequestIds:
+SELECT request_id, topic
 FROM JsonRpcHistoryDao
 WHERE method = "wc_sessionRequest" AND response IS NULL
+ORDER BY id;
+
+-- The size is in bytes, because length() of a text stops at the first NUL character.
+getPendingSessionRequestSizesByTopic:
+SELECT request_id, length(CAST(body AS BLOB)) AS size
+FROM JsonRpcHistoryDao
+WHERE topic = ? AND method = "wc_sessionRequest" AND response IS NULL
 ORDER BY id;
 
 doesJsonRpcNotExist:

@@ -63,6 +63,7 @@ internal fun requestsModule() = module {
             insertEventUseCase = get<InsertEventUseCase>(),
             clientId = get(named(AndroidCommonDITags.CLIENT_ID)),
             sessionRequestQueue = get(),
+            pendingSessionRequestLimiter = get(),
         )
     }
 
